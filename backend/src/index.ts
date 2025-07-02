@@ -40,7 +40,13 @@ app.get('/health', (req, res) => {
     });
 });
 
-// API routes will be added here
+// Import routes
+import authRoutes from './routes/authRoutes';
+
+// API routes
+app.use('/api/auth', authRoutes);
+
+// Catch-all for undefined API routes
 app.use('/api', (req, res) => {
     res.status(404).json({ message: 'API endpoint not found' });
 });
