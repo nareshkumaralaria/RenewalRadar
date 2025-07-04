@@ -1,18 +1,32 @@
+'use client';
+
+import { useAuth } from '@/contexts/AuthContext';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
+
 export default function Home() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading) {
+      if (user) {
+        // User is authenticated, redirect to dashboard
+        router.push('/dashboard');
+      } else {
+        // User is not authenticated, redirect to login
+        router.push('/login');
+      }
+    }
+  }, [user, loading, router]);
+
+  // Show loading spinner while checking authentication
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-24">
-      <div className="z-10 max-w-5xl w-full items-center justify-between font-mono text-sm">
-        <h1 className="text-4xl font-bold text-center mb-8">
-          API Subscription Manager
-        </h1>
-        <p className="text-center text-muted-foreground mb-8">
-          Manage and monitor your third-party API subscriptions
-        </p>
-        <div className="text-center">
-          <p className="text-sm text-muted-foreground">
-            Project setup complete. Ready for development.
-          </p>
-        </div>
+      <div className="text-center">
+        <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
+        <p className="text-muted-foreground">Loading...</p>
       </div>
     </main>
   );
