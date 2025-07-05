@@ -6,6 +6,7 @@ import { connectDB } from './config/database';
 import { logger } from './utils/logger';
 import { generalLimiter } from './middleware/rateLimiting';
 import { sanitizeRequest } from './middleware/validation';
+import { EncryptionManager } from './services/encryptionService';
 
 // Load environment variables
 dotenv.config();
@@ -59,10 +60,16 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // Start server
 const startServer = async () => {
     try {
+        // Initialize encryption service
+        await EncryptionManager.initialize();
+
+        // Connect to database
         await connectDB();
+
         app.listen(PORT, () => {
             logger.info(`Server running on port ${PORT}`);
             logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
+            logger.info('Encryption service initialized and ready');
         });
     } catch (error) {
         logger.error('Failed to start server:', error);
