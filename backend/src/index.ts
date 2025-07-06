@@ -7,6 +7,7 @@ import { logger } from './utils/logger';
 import { generalLimiter } from './middleware/rateLimiting';
 import { sanitizeRequest } from './middleware/validation';
 import { EncryptionManager } from './services/encryptionService';
+import { requestTimingMiddleware } from './middleware/audit';
 
 // Load environment variables
 dotenv.config();
@@ -24,6 +25,9 @@ app.use(cors({
 // Rate limiting
 app.use(generalLimiter);
 
+// Request timing middleware for audit logging
+app.use(requestTimingMiddleware);
+
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -39,9 +43,11 @@ app.get('/health', (req, res) => {
 
 // Import routes
 import authRoutes from './routes/authRoutes';
+import auditRoutes from './routes/auditRoutes';
 
 // API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/audit', auditRoutes);
 
 // Catch-all for undefined API routes
 app.use('/api', (req, res) => {
