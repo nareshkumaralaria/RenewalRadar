@@ -44,10 +44,12 @@ app.get('/health', (req, res) => {
 // Import routes
 import authRoutes from './routes/authRoutes';
 import auditRoutes from './routes/auditRoutes';
+import subscriptionRoutes from './routes/subscriptionRoutes';
 
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
 
 // Catch-all for undefined API routes
 app.use('/api', (req, res) => {

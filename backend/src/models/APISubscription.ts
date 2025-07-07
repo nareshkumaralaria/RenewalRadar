@@ -140,7 +140,7 @@ const apiSubscriptionSchema = new Schema<IAPISubscription>({
 }, {
     timestamps: true,
     toJSON: {
-        transform: function (doc, ret: any) {
+        transform: function (_doc, ret: any) {
             // Don't expose encrypted fields in JSON output
             delete ret.encryptedApiKey;
             delete ret.encryptedSecrets;
