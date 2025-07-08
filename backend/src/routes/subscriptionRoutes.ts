@@ -29,4 +29,22 @@ router.delete('/:id', SubscriptionController.deleteSubscription);
 // GET /api/subscriptions/:id/key - Get decrypted API key (with proper authorization)
 router.get('/:id/key', SubscriptionController.getDecryptedApiKey);
 
+// GET /api/subscriptions/:id/history - Get renewal history for a subscription
+router.get('/:id/history', SubscriptionController.getSubscriptionHistory);
+
+// POST /api/subscriptions/:id/renewal - Add a renewal record
+router.post('/:id/renewal', SubscriptionController.addRenewal);
+
+// POST /api/subscriptions/:id/renew - Renew a subscription (add renewal and update expiry)
+router.post('/:id/renew', SubscriptionController.renewSubscription);
+
+// GET /api/subscriptions/status/summary - Get subscription status summary
+router.get('/status/summary', SubscriptionController.getStatusSummary);
+
+// GET /api/subscriptions/status/expiring - Get expiring subscriptions
+router.get('/status/expiring', SubscriptionController.getExpiringSubscriptions);
+
+// POST /api/subscriptions/status/update - Manually trigger status update (Admin only)
+router.post('/status/update', SubscriptionController.updateAllStatuses);
+
 export default router;

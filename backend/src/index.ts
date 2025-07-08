@@ -7,6 +7,7 @@ import { logger } from './utils/logger';
 import { generalLimiter } from './middleware/rateLimiting';
 import { sanitizeRequest } from './middleware/validation';
 import { EncryptionManager } from './services/encryptionService';
+import { SchedulerService } from './services/schedulerService';
 import { requestTimingMiddleware } from './middleware/audit';
 
 // Load environment variables
@@ -78,6 +79,9 @@ const startServer = async () => {
             logger.info(`Server running on port ${PORT}`);
             logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
             logger.info('Encryption service initialized and ready');
+
+            // Initialize scheduler service
+            SchedulerService.initialize();
         });
     } catch (error) {
         logger.error('Failed to start server:', error);
