@@ -47,4 +47,13 @@ router.get('/status/expiring', SubscriptionController.getExpiringSubscriptions);
 // POST /api/subscriptions/status/update - Manually trigger status update (Admin only)
 router.post('/status/update', SubscriptionController.updateAllStatuses);
 
+// GET /api/subscriptions/search/options - Get filter options for search UI
+router.get('/search/options', SubscriptionController.getFilterOptions);
+
+// GET /api/subscriptions/search/suggestions - Get search suggestions
+router.get('/search/suggestions', SubscriptionController.getSearchSuggestions);
+
+// POST /api/subscriptions/search/advanced - Advanced search with complex filters
+router.post('/search/advanced', SubscriptionController.advancedSearch);
+
 export default router;

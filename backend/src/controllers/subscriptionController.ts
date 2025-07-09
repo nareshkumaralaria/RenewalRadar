@@ -5,6 +5,7 @@ import { logger } from '../utils/logger';
 import { Types } from 'mongoose';
 import { RenewalTrackingService } from '../services/renewalTrackingService';
 import { SubscriptionStatusService } from '../services/subscriptionStatusService';
+import { SubscriptionSearchService, SearchFilters, SortOptions, PaginationOptions } from '../services/subscriptionSearchService';
 
 export class SubscriptionController {
     /**
@@ -128,7 +129,7 @@ export class SubscriptionController {
     }
 
     /**
-     * Get all API subscriptions with filtering and pagination
+     * Get all API subscriptions with advanced filtering and pagination
      */
     static async getSubscriptions(req: Request, res: Response): Promise<void> {
         try {
@@ -141,84 +142,57 @@ export class SubscriptionController {
                 expiryDateFrom,
                 expiryDateTo,
                 linkedProject,
+                priceMin,
+                priceMax,
+                autoRenew,
+                hasRenewals,
                 sortBy = 'createdAt',
                 sortOrder = 'desc'
             } = req.query;
 
-            const pageNum = parseInt(page as string);
-            const limitNum = Math.min(parseInt(limit as string), 100); // Max 100 per page
-            const skip = (pageNum - 1) * limitNum;
+            // Build filters
+            const filters: SearchFilters = {
+                search: search as string,
+                provider: provider as string | string[],
+                status: status as string | string[],
+                linkedProject: linkedProject as string | string[],
+                priceMin: priceMin ? parseFloat(priceMin as string) : undefined,
+                priceMax: priceMax ? parseFloat(priceMax as string) : undefined,
+                autoRenew: autoRenew !== undefined ? autoRenew === 'true' : undefined,
+                hasRenewals: hasRenewals !== undefined ? hasRenewals === 'true' : undefined
+            };
 
-            // Build query
-            const query: any = {};
+            // Add date filters
+            if (expiryDateFrom) filters.expiryDateFrom = new Date(expiryDateFrom as string);
+            if (expiryDateTo) filters.expiryDateTo = new Date(expiryDateTo as string);
 
             // Role-based filtering
             if (req.user!.role === 'developer') {
-                // Developers can only see subscriptions they created
-                query.createdBy = req.user!._id;
+                filters.createdBy = req.user!._id;
             }
 
-            // Search filter
-            if (search) {
-                query.$or = [
-                    { apiName: { $regex: search, $options: 'i' } },
-                    { provider: { $regex: search, $options: 'i' } },
-                    { subscriptionPlan: { $regex: search, $options: 'i' } }
-                ];
-            }
+            // Sort options
+            const sortOptions: SortOptions = {
+                sortBy: sortBy as string,
+                sortOrder: sortOrder as 'asc' | 'desc'
+            };
 
-            // Provider filter
-            if (provider) {
-                query.provider = { $regex: provider, $options: 'i' };
-            }
+            // Pagination options
+            const paginationOptions: PaginationOptions = {
+                page: parseInt(page as string),
+                limit: parseInt(limit as string)
+            };
 
-            // Status filter
-            if (status) {
-                if (Array.isArray(status)) {
-                    query.currentStatus = { $in: status };
-                } else {
-                    query.currentStatus = status;
-                }
-            }
-
-            // Expiry date range filter
-            if (expiryDateFrom || expiryDateTo) {
-                query.expiryDate = {};
-                if (expiryDateFrom) query.expiryDate.$gte = new Date(expiryDateFrom as string);
-                if (expiryDateTo) query.expiryDate.$lte = new Date(expiryDateTo as string);
-            }
-
-            // Linked project filter
-            if (linkedProject) {
-                query.linkedProjects = { $in: [linkedProject] };
-            }
-
-            // Build sort object
-            const sortObj: any = {};
-            sortObj[sortBy as string] = sortOrder === 'asc' ? 1 : -1;
-
-            // Get total count for pagination
-            const total = await APISubscription.countDocuments(query);
-
-            // Get subscriptions
-            const subscriptions = await APISubscription.find(query)
-                .sort(sortObj)
-                .limit(limitNum)
-                .skip(skip)
-                .populate('createdBy', 'email role')
-                .lean();
+            // Use advanced search service
+            const result = await SubscriptionSearchService.searchSubscriptions(
+                filters,
+                sortOptions,
+                paginationOptions
+            );
 
             res.status(200).json({
                 success: true,
-                data: {
-                    subscriptions,
-                    pagination: {
-                        page: pageNum,
-                        limit: limitNum,
-                        total,
-                        pages: Math.ceil(total / limitNum)
-                    }
-                }
+                data: result
             });
 
         } catch (error) {
@@ -623,6 +597,494 @@ export class SubscriptionController {
     }
 
     /**
+     * Update API key and secrets
+     */
+    static async updateApiKey(req: Request, res: Response): Promise<void> {
+        try {
+            const { id } = req.params;
+            const { apiKey, secrets, notes } = req.body;
+
+            if (!Types.ObjectId.isValid(id)) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Invalid subscription ID format'
+                });
+                return;
+            }
+
+            if (!apiKey || !apiKey.trim()) {
+                res.status(400).json({
+                    success: false,
+                    message: 'API key is required'
+                });
+                return;
+            }
+
+            // Find subscription
+            const subscription = await APISubscription.findById(id);
+            if (!subscription) {
+                res.status(404).json({
+                    success: false,
+                    message: 'API subscription not found'
+                });
+                return;
+            }
+
+            // Role-based access control - only super_admin and admin can update keys
+            if (!['super_admin', 'admin'].includes(req.user!.role)) {
+                res.status(403).json({
+                    success: false,
+                    message: 'Access denied: Only Super Admins and Admins can update API keys'
+                });
+                return;
+            }
+
+            // Store old values for audit
+            const oldApiKey = subscription.decryptField('encryptedApiKey');
+            const oldSecrets = subscription.decryptField('encryptedSecrets');
+
+            // Update the encrypted fields (encryption will happen automatically in pre-save middleware)
+            subscription.encryptedApiKey = apiKey.trim();
+            if (secrets) {
+                subscription.encryptedSecrets = secrets.trim();
+            }
+
+            await subscription.save();
+
+            // Log the update
+            await AuditLog.logActivity(
+                req.user!._id,
+                'UPDATE_API_KEY',
+                'APISubscription',
+                {
+                    resourceId: new Types.ObjectId(id),
+                    ipAddress: req.ip || 'unknown',
+                    userAgent: req.get('User-Agent') || 'unknown',
+                    success: true,
+                    metadata: {
+                        method: req.method,
+                        url: req.originalUrl,
+                        subscriptionName: subscription.apiName,
+                        notes: notes || 'No notes provided',
+                        hasSecretsUpdate: !!secrets,
+                        keyChanged: oldApiKey !== apiKey.trim(),
+                        secretsChanged: oldSecrets !== (secrets?.trim() || '')
+                    }
+                }
+            );
+
+            logger.info(`API key updated: ${subscription.apiName} by user ${req.user!.email}`);
+
+            res.status(200).json({
+                success: true,
+                message: 'API key updated successfully',
+                data: {
+                    subscriptionId: id,
+                    subscriptionName: subscription.apiName
+                }
+            });
+
+        } catch (error) {
+            logger.error('Update API key error:', error);
+
+            // Log failed audit event
+            if (req.user) {
+                await AuditLog.logActivity(
+                    req.user._id,
+                    'UPDATE_API_KEY',
+                    'APISubscription',
+                    {
+                        resourceId: Types.ObjectId.isValid(req.params.id) ? new Types.ObjectId(req.params.id) : undefined,
+                        ipAddress: req.ip || 'unknown',
+                        userAgent: req.get('User-Agent') || 'unknown',
+                        success: false,
+                        errorMessage: (error as Error).message,
+                        metadata: {
+                            method: req.method,
+                            url: req.originalUrl
+                        }
+                    }
+                );
+            }
+
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while updating API key'
+            });
+        }
+    }
+
+    /**
+     * Rotate API key (generate new key)
+     */
+    static async rotateApiKey(req: Request, res: Response): Promise<void> {
+        try {
+            const { id } = req.params;
+            const { notes } = req.body;
+
+            if (!Types.ObjectId.isValid(id)) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Invalid subscription ID format'
+                });
+                return;
+            }
+
+            // Find subscription
+            const subscription = await APISubscription.findById(id);
+            if (!subscription) {
+                res.status(404).json({
+                    success: false,
+                    message: 'API subscription not found'
+                });
+                return;
+            }
+
+            // Role-based access control - only super_admin and admin can rotate keys
+            if (!['super_admin', 'admin'].includes(req.user!.role)) {
+                res.status(403).json({
+                    success: false,
+                    message: 'Access denied: Only Super Admins and Admins can rotate API keys'
+                });
+                return;
+            }
+
+            // Generate new API key (simple implementation - in production, this would integrate with the actual API provider)
+            const newApiKey = `${subscription.provider.toLowerCase()}_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
+            const oldApiKey = subscription.decryptField('encryptedApiKey');
+
+            // Update the encrypted field (encryption will happen automatically in pre-save middleware)
+            subscription.encryptedApiKey = newApiKey;
+            await subscription.save();
+
+            // Log the rotation
+            await AuditLog.logActivity(
+                req.user!._id,
+                'ROTATE_API_KEY',
+                'APISubscription',
+                {
+                    resourceId: new Types.ObjectId(id),
+                    ipAddress: req.ip || 'unknown',
+                    userAgent: req.get('User-Agent') || 'unknown',
+                    success: true,
+                    metadata: {
+                        method: req.method,
+                        url: req.originalUrl,
+                        subscriptionName: subscription.apiName,
+                        notes: notes || 'No notes provided',
+                        oldKeyPrefix: oldApiKey ? oldApiKey.substring(0, 8) + '...' : 'N/A',
+                        newKeyPrefix: newApiKey.substring(0, 8) + '...'
+                    }
+                }
+            );
+
+            logger.warn(`API key rotated: ${subscription.apiName} by user ${req.user!.email}`);
+
+            res.status(200).json({
+                success: true,
+                message: 'API key rotated successfully',
+                data: {
+                    subscriptionId: id,
+                    subscriptionName: subscription.apiName,
+                    newApiKey: newApiKey
+                }
+            });
+
+        } catch (error) {
+            logger.error('Rotate API key error:', error);
+
+            // Log failed audit event
+            if (req.user) {
+                await AuditLog.logActivity(
+                    req.user._id,
+                    'ROTATE_API_KEY',
+                    'APISubscription',
+                    {
+                        resourceId: Types.ObjectId.isValid(req.params.id) ? new Types.ObjectId(req.params.id) : undefined,
+                        ipAddress: req.ip || 'unknown',
+                        userAgent: req.get('User-Agent') || 'unknown',
+                        success: false,
+                        errorMessage: (error as Error).message,
+                        metadata: {
+                            method: req.method,
+                            url: req.originalUrl
+                        }
+                    }
+                );
+            }
+
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while rotating API key'
+            });
+        }
+    }
+
+    /**
+     * Get API key access logs
+     */
+    static async getApiKeyLogs(req: Request, res: Response): Promise<void> {
+        try {
+            const { id } = req.params;
+            const { limit = 50, page = 1 } = req.query;
+
+            if (!Types.ObjectId.isValid(id)) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Invalid subscription ID format'
+                });
+                return;
+            }
+
+            // Find subscription to verify it exists
+            const subscription = await APISubscription.findById(id);
+            if (!subscription) {
+                res.status(404).json({
+                    success: false,
+                    message: 'API subscription not found'
+                });
+                return;
+            }
+
+            // Role-based access control - only super_admin and admin can view logs
+            if (!['super_admin', 'admin'].includes(req.user!.role)) {
+                res.status(403).json({
+                    success: false,
+                    message: 'Access denied: Only Super Admins and Admins can view access logs'
+                });
+                return;
+            }
+
+            // Get audit logs for this subscription's API key operations
+            const logs = await AuditLog.find({
+                resourceId: new Types.ObjectId(id),
+                action: { $in: ['DECRYPT_API_KEY', 'UPDATE_API_KEY', 'ROTATE_API_KEY'] }
+            })
+                .populate('userId', 'email role')
+                .sort({ timestamp: -1 })
+                .limit(Number(limit))
+                .skip((Number(page) - 1) * Number(limit));
+
+            // Transform logs for frontend
+            const transformedLogs = logs.map(log => ({
+                _id: log._id,
+                userId: (log.userId as any)._id,
+                userEmail: (log.userId as any).email,
+                action: log.action.toLowerCase().replace('_', ' '),
+                timestamp: log.timestamp,
+                ipAddress: log.ipAddress,
+                userAgent: log.userAgent,
+                success: log.success,
+                notes: log.metadata?.notes || ''
+            }));
+
+            // Log this access
+            await AuditLog.logActivity(
+                req.user!._id,
+                'VIEW_API_KEY_LOGS',
+                'APISubscription',
+                {
+                    resourceId: new Types.ObjectId(id),
+                    ipAddress: req.ip || 'unknown',
+                    userAgent: req.get('User-Agent') || 'unknown',
+                    success: true,
+                    metadata: {
+                        method: req.method,
+                        url: req.originalUrl,
+                        subscriptionName: subscription.apiName,
+                        logsRetrieved: transformedLogs.length
+                    }
+                }
+            );
+
+            res.status(200).json({
+                success: true,
+                data: {
+                    logs: transformedLogs,
+                    pagination: {
+                        page: Number(page),
+                        limit: Number(limit),
+                        total: logs.length
+                    }
+                }
+            });
+
+        } catch (error) {
+            logger.error('Get API key logs error:', error);
+
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while retrieving access logs'
+            });
+        }
+    }
+
+    /**
+     * Get filter options for search UI
+     */
+    static async getFilterOptions(req: Request, res: Response): Promise<void> {
+        try {
+            const filterOptions = await SubscriptionSearchService.getFilterOptions();
+
+            res.status(200).json({
+                success: true,
+                data: filterOptions
+            });
+
+        } catch (error) {
+            logger.error('Get filter options error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while fetching filter options'
+            });
+        }
+    }
+
+    /**
+     * Get search suggestions
+     */
+    static async getSearchSuggestions(req: Request, res: Response): Promise<void> {
+        try {
+            const { q, field = 'provider' } = req.query;
+
+            if (!q || typeof q !== 'string' || q.trim().length < 2) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Query parameter "q" must be at least 2 characters long'
+                });
+                return;
+            }
+
+            const validFields = ['provider', 'apiName', 'linkedProjects'];
+            if (!validFields.includes(field as string)) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Field must be one of: provider, apiName, linkedProjects'
+                });
+                return;
+            }
+
+            const suggestions = await SubscriptionSearchService.getSearchSuggestions(
+                q.trim(),
+                field as 'provider' | 'apiName' | 'linkedProjects'
+            );
+
+            res.status(200).json({
+                success: true,
+                data: suggestions
+            });
+
+        } catch (error) {
+            logger.error('Get search suggestions error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while fetching search suggestions'
+            });
+        }
+    }
+
+    /**
+     * Advanced search with complex filters
+     */
+    static async advancedSearch(req: Request, res: Response): Promise<void> {
+        try {
+            const {
+                search,
+                providers,
+                statuses,
+                linkedProjects,
+                priceRange,
+                expiryDateRange,
+                autoRenew,
+                hasRenewals,
+                sortBy = 'createdAt',
+                sortOrder = 'desc',
+                page = 1,
+                limit = 20
+            } = req.body;
+
+            // Build advanced filters
+            const filters: SearchFilters = {
+                search: search as string,
+                provider: providers as string[],
+                status: statuses as string[],
+                linkedProject: linkedProjects as string[],
+                autoRenew: autoRenew as boolean,
+                hasRenewals: hasRenewals as boolean
+            };
+
+            // Price range filter
+            if (priceRange) {
+                filters.priceMin = priceRange.min;
+                filters.priceMax = priceRange.max;
+            }
+
+            // Date range filter
+            if (expiryDateRange) {
+                if (expiryDateRange.from) filters.expiryDateFrom = new Date(expiryDateRange.from);
+                if (expiryDateRange.to) filters.expiryDateTo = new Date(expiryDateRange.to);
+            }
+
+            // Role-based filtering
+            if (req.user!.role === 'developer') {
+                filters.createdBy = req.user!._id;
+            }
+
+            // Sort options
+            const sortOptions: SortOptions = {
+                sortBy: sortBy as string,
+                sortOrder: sortOrder as 'asc' | 'desc'
+            };
+
+            // Pagination options
+            const paginationOptions: PaginationOptions = {
+                page: parseInt(page.toString()),
+                limit: parseInt(limit.toString())
+            };
+
+            // Perform advanced search
+            const result = await SubscriptionSearchService.searchSubscriptions(
+                filters,
+                sortOptions,
+                paginationOptions
+            );
+
+            // Log search activity
+            await AuditLog.logActivity(
+                req.user!._id,
+                'ADVANCED_SEARCH',
+                'APISubscription',
+                {
+                    changes: {
+                        searchFilters: filters,
+                        sortOptions,
+                        resultCount: result.subscriptions.length
+                    },
+                    ipAddress: req.ip || 'unknown',
+                    userAgent: req.get('User-Agent') || 'unknown',
+                    success: true,
+                    metadata: {
+                        method: req.method,
+                        url: req.originalUrl
+                    }
+                }
+            );
+
+            res.status(200).json({
+                success: true,
+                data: result
+            });
+
+        } catch (error) {
+            logger.error('Advanced search error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while performing advanced search'
+            });
+        }
+    }
+
+    /**
      * Get renewal history for a subscription
      */
     static async getSubscriptionHistory(req: Request, res: Response): Promise<void> {
@@ -659,25 +1121,6 @@ export class SubscriptionController {
             // Get renewal history
             const renewalHistory = await RenewalTrackingService.getRenewalHistory(id);
             const renewalStats = await RenewalTrackingService.getRenewalStats(id);
-
-            // Log access
-            await AuditLog.logActivity(
-                req.user!._id,
-                'VIEW_RENEWAL_HISTORY',
-                'APISubscription',
-                {
-                    resourceId: new Types.ObjectId(id),
-                    ipAddress: req.ip || 'unknown',
-                    userAgent: req.get('User-Agent') || 'unknown',
-                    success: true,
-                    metadata: {
-                        method: req.method,
-                        url: req.originalUrl,
-                        subscriptionName: subscription.apiName,
-                        renewalCount: renewalHistory.length
-                    }
-                }
-            );
 
             res.status(200).json({
                 success: true,
