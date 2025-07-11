@@ -71,14 +71,28 @@ export default function SubscriptionsPage() {
 
             // Clear success message after 3 seconds
             setTimeout(() => setSuccess(null), 3000);
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to delete subscription');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to delete subscription'
+                : 'Failed to delete subscription';
+            setError(errorMessage);
         } finally {
             setIsLoading(false);
         }
     };
 
-    const handleFormSubmit = async (data: any) => {
+    const handleFormSubmit = async (data: {
+        apiName: string;
+        provider: string;
+        encryptedApiKey: string;
+        subscriptionPlan: string;
+        expiryDate: string;
+        autoRenew: boolean;
+        linkedProjects: string[];
+        encryptedSecrets?: string;
+        monthlyPrice?: number;
+        yearlyPrice?: number;
+    }) => {
         try {
             setIsLoading(true);
             setError(null);
@@ -97,8 +111,11 @@ export default function SubscriptionsPage() {
 
             // Clear success message after 3 seconds
             setTimeout(() => setSuccess(null), 3000);
-        } catch (error: any) {
-            throw new Error(error.response?.data?.message || 'Failed to save subscription');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to save subscription'
+                : 'Failed to save subscription';
+            throw new Error(errorMessage);
         } finally {
             setIsLoading(false);
         }
@@ -145,7 +162,7 @@ export default function SubscriptionsPage() {
 
             {(viewMode === 'add' || viewMode === 'edit') && (
                 <APISubscriptionForm
-                    subscription={selectedSubscription}
+                    subscription={selectedSubscription || undefined}
                     onSubmit={handleFormSubmit}
                     onCancel={handleCancel}
                     isLoading={isLoading}

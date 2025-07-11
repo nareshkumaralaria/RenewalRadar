@@ -20,7 +20,6 @@ import {
     Clock,
     Key,
     Building,
-    Tag,
     Users
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -62,7 +61,12 @@ interface SubscriptionDetailProps {
 export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: SubscriptionDetailProps) {
     const [subscription, setSubscription] = useState<Subscription | null>(null);
     const [renewalHistory, setRenewalHistory] = useState<RenewalRecord[]>([]);
-    const [renewalStats, setRenewalStats] = useState<any>(null);
+    const [renewalStats, setRenewalStats] = useState<{
+        totalRenewals: number;
+        totalCost: number;
+        averageCost: number;
+        nextRenewalDue: string;
+    } | null>(null);
     const [apiKey, setApiKey] = useState<string | null>(null);
     const [showApiKey, setShowApiKey] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -79,8 +83,11 @@ export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: Subscript
             if (response.data.success) {
                 setSubscription(response.data.data.subscription);
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to load subscription details');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to load subscription details'
+                : 'Failed to load subscription details';
+            setError(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -107,8 +114,11 @@ export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: Subscript
             if (response.data.success) {
                 setApiKey(response.data.data.apiKey);
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to load API key');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to load API key'
+                : 'Failed to load API key';
+            setError(errorMessage);
         } finally {
             setLoadingKey(false);
         }

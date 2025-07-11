@@ -9,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
     Search,
-    Filter,
     Plus,
     Edit,
     Trash2,
@@ -20,7 +19,9 @@ import {
     CheckCircle,
     Clock
 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { api } from '@/lib/api';
+import { BulkSubscriptionActions } from './BulkSubscriptionActions';
 
 interface Subscription {
     _id: string;
@@ -59,6 +60,8 @@ export function SubscriptionList({ onAddNew, onEdit, onView, onDelete }: Subscri
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [providers, setProviders] = useState<string[]>([]);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [selectAll, setSelectAll] = useState(false);
 
     // Load subscriptions
     const loadSubscriptions = async () => {
@@ -83,8 +86,11 @@ export function SubscriptionList({ onAddNew, onEdit, onView, onDelete }: Subscri
                 setSubscriptions(response.data.data.subscriptions);
                 setTotalPages(response.data.data.pagination.pages);
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to load subscriptions');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to load subscriptions'
+                : 'Failed to load subscriptions';
+            setError(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -122,6 +128,38 @@ export function SubscriptionList({ onAddNew, onEdit, onView, onDelete }: Subscri
 
         return () => clearTimeout(timer);
     }, [searchTerm]);
+
+    // Selection handlers
+    const handleSelectAll = (checked: boolean) => {
+        setSelectAll(checked);
+        if (checked) {
+            setSelectedIds(subscriptions.map(sub => sub._id));
+        } else {
+            setSelectedIds([]);
+        }
+    };
+
+    const handleSelectSubscription = (subscriptionId: string, checked: boolean) => {
+        if (checked) {
+            setSelectedIds(prev => [...prev, subscriptionId]);
+        } else {
+            setSelectedIds(prev => prev.filter(id => id !== subscriptionId));
+            setSelectAll(false);
+        }
+    };
+
+    const handleClearSelection = () => {
+        setSelectedIds([]);
+        setSelectAll(false);
+    };
+
+    // Update selectAll state when individual selections change
+    useEffect(() => {
+        if (subscriptions.length > 0) {
+            const allSelected = subscriptions.every(sub => selectedIds.includes(sub._id));
+            setSelectAll(allSelected);
+        }
+    }, [selectedIds, subscriptions]);
 
     const getStatusBadge = (status: string) => {
         switch (status) {
@@ -237,6 +275,14 @@ export function SubscriptionList({ onAddNew, onEdit, onView, onDelete }: Subscri
                 </CardContent>
             </Card>
 
+            {/* Bulk Actions */}
+            <BulkSubscriptionActions
+                selectedIds={selectedIds}
+                subscriptions={subscriptions}
+                onClearSelection={handleClearSelection}
+                onRefresh={loadSubscriptions}
+            />
+
             {/* Error Alert */}
             {error && (
                 <Alert variant="destructive">
@@ -270,109 +316,144 @@ export function SubscriptionList({ onAddNew, onEdit, onView, onDelete }: Subscri
                     </CardContent>
                 </Card>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {subscriptions.map((subscription) => (
-                        <Card key={subscription._id} className="hover:shadow-lg transition-shadow">
-                            <CardHeader className="pb-3">
-                                <div className="flex justify-between items-start">
-                                    <div>
-                                        <CardTitle className="text-lg">{subscription.apiName}</CardTitle>
-                                        <CardDescription>{subscription.provider}</CardDescription>
-                                    </div>
-                                    {getStatusBadge(subscription.currentStatus)}
-                                </div>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                <div className="flex items-center text-sm text-gray-600">
-                                    <Calendar className="w-4 h-4 mr-2" />
-                                    <span>Expires: {formatDate(subscription.expiryDate)}</span>
-                                    {subscription.currentStatus === 'expiring_soon' && (
-                                        <span className="ml-2 text-yellow-600 font-medium">
-                                            ({getDaysUntilExpiry(subscription.expiryDate)} days)
-                                        </span>
+                <>
+                    {/* Select All Header */}
+                    {subscriptions.length > 0 && (
+                        <Card>
+                            <CardContent className="pt-4 pb-4">
+                                <div className="flex items-center space-x-2">
+                                    <Checkbox
+                                        id="select-all"
+                                        checked={selectAll}
+                                        onCheckedChange={handleSelectAll}
+                                    />
+                                    <label htmlFor="select-all" className="text-sm font-medium cursor-pointer">
+                                        Select all subscriptions on this page
+                                    </label>
+                                    {selectedIds.length > 0 && (
+                                        <Badge variant="secondary" className="ml-2">
+                                            {selectedIds.length} selected
+                                        </Badge>
                                     )}
-                                </div>
-
-                                <div className="flex items-center text-sm text-gray-600">
-                                    <DollarSign className="w-4 h-4 mr-2" />
-                                    <span>{formatPrice(subscription.monthlyPrice, subscription.yearlyPrice)}</span>
-                                    {subscription.autoRenew && (
-                                        <Badge variant="outline" className="ml-2 text-xs">Auto-renew</Badge>
-                                    )}
-                                </div>
-
-                                <div className="text-sm">
-                                    <span className="font-medium">Plan:</span> {subscription.subscriptionPlan}
-                                </div>
-
-                                {subscription.linkedProjects.length > 0 && (
-                                    <div className="flex flex-wrap gap-1">
-                                        {subscription.linkedProjects.slice(0, 2).map((project, index) => (
-                                            <Badge key={index} variant="outline" className="text-xs">
-                                                {project}
-                                            </Badge>
-                                        ))}
-                                        {subscription.linkedProjects.length > 2 && (
-                                            <Badge variant="outline" className="text-xs">
-                                                +{subscription.linkedProjects.length - 2} more
-                                            </Badge>
-                                        )}
-                                    </div>
-                                )}
-
-                                <div className="flex justify-between pt-2">
-                                    <div className="flex space-x-1">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => onView(subscription)}
-                                        >
-                                            <Eye className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => onEdit(subscription)}
-                                        >
-                                            <Edit className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => onDelete(subscription)}
-                                            className="text-red-600 hover:text-red-700"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </Button>
-                                    </div>
                                 </div>
                             </CardContent>
                         </Card>
-                    ))}
-                </div>
-            )}
+                    )}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-                <div className="flex justify-center space-x-2">
-                    <Button
-                        variant="outline"
-                        onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                        disabled={currentPage === 1}
-                    >
-                        Previous
-                    </Button>
-                    <span className="flex items-center px-4 py-2 text-sm">
-                        Page {currentPage} of {totalPages}
-                    </span>
-                    <Button
-                        variant="outline"
-                        onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                        disabled={currentPage === totalPages}
-                    >
-                        Next
-                    </Button>
-                </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {subscriptions.map((subscription) => (
+                            <Card key={subscription._id} className="hover:shadow-lg transition-shadow">
+                                <CardHeader className="pb-3">
+                                    <div className="flex justify-between items-start">
+                                        <div className="flex items-start space-x-3">
+                                            <Checkbox
+                                                id={`select-${subscription._id}`}
+                                                checked={selectedIds.includes(subscription._id)}
+                                                onCheckedChange={(checked) =>
+                                                    handleSelectSubscription(subscription._id, checked as boolean)
+                                                }
+                                                className="mt-1"
+                                            />
+                                            <div>
+                                                <CardTitle className="text-lg">{subscription.apiName}</CardTitle>
+                                                <CardDescription>{subscription.provider}</CardDescription>
+                                            </div>
+                                        </div>
+                                        {getStatusBadge(subscription.currentStatus)}
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                    <div className="flex items-center text-sm text-gray-600">
+                                        <Calendar className="w-4 h-4 mr-2" />
+                                        <span>Expires: {formatDate(subscription.expiryDate)}</span>
+                                        {subscription.currentStatus === 'expiring_soon' && (
+                                            <span className="ml-2 text-yellow-600 font-medium">
+                                                ({getDaysUntilExpiry(subscription.expiryDate)} days)
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="flex items-center text-sm text-gray-600">
+                                        <DollarSign className="w-4 h-4 mr-2" />
+                                        <span>{formatPrice(subscription.monthlyPrice, subscription.yearlyPrice)}</span>
+                                        {subscription.autoRenew && (
+                                            <Badge variant="outline" className="ml-2 text-xs">Auto-renew</Badge>
+                                        )}
+                                    </div>
+
+                                    <div className="text-sm">
+                                        <span className="font-medium">Plan:</span> {subscription.subscriptionPlan}
+                                    </div>
+
+                                    {subscription.linkedProjects.length > 0 && (
+                                        <div className="flex flex-wrap gap-1">
+                                            {subscription.linkedProjects.slice(0, 2).map((project, index) => (
+                                                <Badge key={index} variant="outline" className="text-xs">
+                                                    {project}
+                                                </Badge>
+                                            ))}
+                                            {subscription.linkedProjects.length > 2 && (
+                                                <Badge variant="outline" className="text-xs">
+                                                    +{subscription.linkedProjects.length - 2} more
+                                                </Badge>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="flex justify-between pt-2">
+                                        <div className="flex space-x-1">
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => onView(subscription)}
+                                            >
+                                                <Eye className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => onEdit(subscription)}
+                                            >
+                                                <Edit className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => onDelete(subscription)}
+                                                className="text-red-600 hover:text-red-700"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+
+                    {/* Pagination */}
+                    {totalPages > 1 && (
+                        <div className="flex justify-center space-x-2">
+                            <Button
+                                variant="outline"
+                                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                                disabled={currentPage === 1}
+                            >
+                                Previous
+                            </Button>
+                            <span className="flex items-center px-4 py-2 text-sm">
+                                Page {currentPage} of {totalPages}
+                            </span>
+                            <Button
+                                variant="outline"
+                                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                                disabled={currentPage === totalPages}
+                            >
+                                Next
+                            </Button>
+                        </div>
+                    )}
+                </>
             )}
         </div>
     );

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Eye, EyeOff, Plus, X } from 'lucide-react';
@@ -22,10 +22,10 @@ const subscriptionSchema = z.object({
     encryptedSecrets: z.string().optional(),
     subscriptionPlan: z.string().min(1, 'Subscription plan is required').max(100, 'Plan must be less than 100 characters'),
     expiryDate: z.string().min(1, 'Expiry date is required'),
-    autoRenew: z.boolean().default(false),
+    autoRenew: z.boolean(),
     monthlyPrice: z.number().min(0, 'Price must be positive').optional(),
     yearlyPrice: z.number().min(0, 'Price must be positive').optional(),
-    linkedProjects: z.array(z.string()).default([])
+    linkedProjects: z.array(z.string())
 }).refine((data) => data.monthlyPrice || data.yearlyPrice, {
     message: 'Either monthly or yearly price must be provided',
     path: ['monthlyPrice']
@@ -33,8 +33,22 @@ const subscriptionSchema = z.object({
 
 type SubscriptionFormData = z.infer<typeof subscriptionSchema>;
 
+interface Subscription {
+    _id: string;
+    apiName: string;
+    provider: string;
+    encryptedApiKey?: string;
+    encryptedSecrets?: string;
+    subscriptionPlan: string;
+    expiryDate: string;
+    monthlyPrice?: number;
+    yearlyPrice?: number;
+    autoRenew: boolean;
+    linkedProjects: string[];
+}
+
 interface APISubscriptionFormProps {
-    subscription?: any; // For editing existing subscriptions
+    subscription?: Subscription; // For editing existing subscriptions
     onSubmit: (data: SubscriptionFormData) => Promise<void>;
     onCancel: () => void;
     isLoading?: boolean;
@@ -57,8 +71,7 @@ export function APISubscriptionForm({
         handleSubmit,
         formState: { errors },
         setValue,
-        watch,
-        reset
+        watch
     } = useForm<SubscriptionFormData>({
         resolver: zodResolver(subscriptionSchema),
         defaultValues: {
@@ -101,8 +114,9 @@ export function APISubscriptionForm({
         try {
             setError(null);
             await onSubmit(data);
-        } catch (error: any) {
-            setError(error.message || 'Failed to save subscription');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error ? error.message : 'Failed to save subscription';
+            setError(errorMessage);
         }
     };
 
