@@ -29,6 +29,15 @@ router.delete('/:id', SubscriptionController.deleteSubscription);
 // GET /api/subscriptions/:id/key - Get decrypted API key (with proper authorization)
 router.get('/:id/key', SubscriptionController.getDecryptedApiKey);
 
+// PUT /api/subscriptions/:id/key - Update API key and secrets (Admin and Super Admin only)
+router.put('/:id/key', SubscriptionController.updateApiKey);
+
+// POST /api/subscriptions/:id/key/rotate - Rotate API key (Admin and Super Admin only)
+router.post('/:id/key/rotate', SubscriptionController.rotateApiKey);
+
+// GET /api/subscriptions/:id/key/logs - Get API key access logs (Admin and Super Admin only)
+router.get('/:id/key/logs', SubscriptionController.getApiKeyLogs);
+
 // GET /api/subscriptions/:id/history - Get renewal history for a subscription
 router.get('/:id/history', SubscriptionController.getSubscriptionHistory);
 

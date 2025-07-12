@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -10,19 +10,16 @@ import {
     ArrowLeft,
     Calendar,
     DollarSign,
-    Eye,
-    EyeOff,
     Edit,
-    RefreshCw,
     History,
     AlertTriangle,
     CheckCircle,
     Clock,
-    Key,
     Building,
     Users
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { APIKeyManager } from './APIKeyManager';
 
 interface Subscription {
     _id: string;
@@ -67,10 +64,7 @@ export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: Subscript
         averageCost: number;
         nextRenewalDue: string;
     } | null>(null);
-    const [apiKey, setApiKey] = useState<string | null>(null);
-    const [showApiKey, setShowApiKey] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [loadingKey, setLoadingKey] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     // Load subscription details
@@ -106,23 +100,7 @@ export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: Subscript
         }
     };
 
-    // Load API key
-    const loadApiKey = async () => {
-        try {
-            setLoadingKey(true);
-            const response = await api.get(`/subscriptions/${subscriptionId}/key`);
-            if (response.data.success) {
-                setApiKey(response.data.data.apiKey);
-            }
-        } catch (error: unknown) {
-            const errorMessage = error instanceof Error && 'response' in error
-                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to load API key'
-                : 'Failed to load API key';
-            setError(errorMessage);
-        } finally {
-            setLoadingKey(false);
-        }
-    };
+
 
     useEffect(() => {
         loadSubscription();
@@ -164,12 +142,7 @@ export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: Subscript
         return days;
     };
 
-    const handleShowApiKey = () => {
-        if (!apiKey) {
-            loadApiKey();
-        }
-        setShowApiKey(!showApiKey);
-    };
+
 
     if (loading) {
         return (
@@ -326,47 +299,11 @@ export function SubscriptionDetail({ subscriptionId, onBack, onEdit }: Subscript
                 </TabsContent>
 
                 <TabsContent value="api-key" className="space-y-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center">
-                                <Key className="w-5 h-5 mr-2" />
-                                API Key Management
-                            </CardTitle>
-                            <CardDescription>
-                                View and manage your API key securely. Access is logged for security purposes.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="flex items-center space-x-4">
-                                <Button
-                                    variant="outline"
-                                    onClick={handleShowApiKey}
-                                    disabled={loadingKey}
-                                >
-                                    {loadingKey ? (
-                                        <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                                    ) : showApiKey ? (
-                                        <EyeOff className="w-4 h-4 mr-2" />
-                                    ) : (
-                                        <Eye className="w-4 h-4 mr-2" />
-                                    )}
-                                    {showApiKey ? 'Hide API Key' : 'Show API Key'}
-                                </Button>
-                            </div>
-
-                            {showApiKey && apiKey && (
-                                <div className="p-4 bg-gray-50 rounded-lg">
-                                    <p className="text-sm font-medium text-gray-500 mb-2">API Key</p>
-                                    <code className="block p-2 bg-white border rounded text-sm font-mono break-all">
-                                        {apiKey}
-                                    </code>
-                                    <p className="text-xs text-gray-500 mt-2">
-                                        ⚠️ Keep this key secure and never share it publicly. This access has been logged.
-                                    </p>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <APIKeyManager
+                        subscriptionId={subscriptionId}
+                        userRole={subscription.createdBy.role as 'super_admin' | 'admin' | 'developer'}
+                        onKeyUpdated={loadSubscription}
+                    />
                 </TabsContent>
 
                 <TabsContent value="renewals" className="space-y-6">
