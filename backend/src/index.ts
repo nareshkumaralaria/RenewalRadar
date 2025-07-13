@@ -9,6 +9,7 @@ import { sanitizeRequest } from './middleware/validation';
 import { EncryptionManager } from './services/encryptionService';
 import { SchedulerService } from './services/schedulerService';
 import { requestTimingMiddleware } from './middleware/audit';
+import { EmailConfigService } from './config/email';
 
 // Load environment variables
 dotenv.config();
@@ -46,11 +47,13 @@ app.get('/health', (req, res) => {
 import authRoutes from './routes/authRoutes';
 import auditRoutes from './routes/auditRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
+import notificationRoutes from './routes/notificationRoutes';
 
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Catch-all for undefined API routes
 app.use('/api', (req, res) => {
@@ -71,6 +74,9 @@ const startServer = async () => {
     try {
         // Initialize encryption service
         await EncryptionManager.initialize();
+
+        // Initialize email service
+        EmailConfigService.initialize();
 
         // Connect to database
         await connectDB();
