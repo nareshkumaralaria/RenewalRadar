@@ -10,6 +10,7 @@ import { EncryptionManager } from './services/encryptionService';
 import { SchedulerService } from './services/schedulerService';
 import { requestTimingMiddleware } from './middleware/audit';
 import { EmailConfigService } from './config/email';
+import { ReminderSchedulerService } from './services/reminderSchedulerService';
 
 // Load environment variables
 dotenv.config();
@@ -88,6 +89,9 @@ const startServer = async () => {
 
             // Initialize scheduler service
             SchedulerService.initialize();
+
+            // Initialize reminder scheduler service
+            ReminderSchedulerService.initialize();
         });
     } catch (error) {
         logger.error('Failed to start server:', error);

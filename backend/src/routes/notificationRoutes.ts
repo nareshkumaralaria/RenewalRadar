@@ -32,4 +32,13 @@ router.get('/template/preview', NotificationController.getTemplatePreview);
 // GET /api/notifications/stats - Get notification statistics (Admin and Super Admin only)
 router.get('/stats', NotificationController.getNotificationStats);
 
+// GET /api/notifications/scheduler/status - Get reminder scheduler status (Admin and Super Admin only)
+router.get('/scheduler/status', NotificationController.getSchedulerStatus);
+
+// POST /api/notifications/scheduler/trigger - Trigger manual reminder check (Admin and Super Admin only)
+router.post('/scheduler/trigger', NotificationController.triggerManualReminderCheck);
+
+// PUT /api/notifications/scheduler/config - Update scheduler configuration (Super Admin only)
+router.put('/scheduler/config', NotificationController.updateSchedulerConfig);
+
 export default router;

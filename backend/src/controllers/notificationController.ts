@@ -3,6 +3,7 @@ import { NotificationSettings } from '../models/NotificationSettings';
 import { APISubscription } from '../models/APISubscription';
 import { EmailNotificationService } from '../services/emailNotificationService';
 import { EmailTemplateService } from '../services/emailTemplateService';
+import { ReminderSchedulerService } from '../services/reminderSchedulerService';
 import { AuditLog } from '../models/AuditLog';
 import { logger } from '../utils/logger';
 import { Types } from 'mongoose';
@@ -565,6 +566,206 @@ export class NotificationController {
             res.status(500).json({
                 success: false,
                 message: 'Internal server error while fetching notification statistics'
+            });
+        }
+    }
+
+    /**
+     * Get reminder scheduler status
+     */
+    static async getSchedulerStatus(req: Request, res: Response): Promise<void> {
+        try {
+            // Only super admin and admin can view scheduler status
+            if (!['super_admin', 'admin'].includes(req.user!.role)) {
+                res.status(403).json({
+                    success: false,
+                    message: 'Access denied: Only Super Admins and Admins can view scheduler status'
+                });
+                return;
+            }
+
+            const scheduler = ReminderSchedulerService.getInstance();
+            const status = scheduler.getStatus();
+            const config = scheduler.getConfig();
+
+            res.status(200).json({
+                success: true,
+                data: {
+                    status,
+                    config
+                }
+            });
+
+        } catch (error) {
+            logger.error('Get scheduler status error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while fetching scheduler status'
+            });
+        }
+    }
+
+    /**
+     * Trigger manual reminder check
+     */
+    static async triggerManualReminderCheck(req: Request, res: Response): Promise<void> {
+        try {
+            // Only super admin and admin can trigger manual checks
+            if (!['super_admin', 'admin'].includes(req.user!.role)) {
+                res.status(403).json({
+                    success: false,
+                    message: 'Access denied: Only Super Admins and Admins can trigger manual reminder checks'
+                });
+                return;
+            }
+
+            const scheduler = ReminderSchedulerService.getInstance();
+            const result = await scheduler.triggerManualCheck();
+
+            // Log manual trigger
+            await AuditLog.logActivity(
+                req.user!._id,
+                'TRIGGER_MANUAL_REMINDER_CHECK',
+                'System',
+                {
+                    changes: {
+                        result: {
+                            totalChecked: result.totalChecked,
+                            remindersFound: result.remindersFound,
+                            notificationsSent: result.notificationsSent,
+                            notificationsFailed: result.notificationsFailed,
+                            processingTimeMs: result.processingTimeMs
+                        }
+                    },
+                    ipAddress: req.ip || 'unknown',
+                    userAgent: req.get('User-Agent') || 'unknown',
+                    success: true,
+                    metadata: {
+                        method: req.method,
+                        url: req.originalUrl,
+                        triggeredBy: req.user!.email
+                    }
+                }
+            );
+
+            logger.info(`Manual reminder check triggered by user ${req.user!.email}`, {
+                result
+            });
+
+            res.status(200).json({
+                success: true,
+                message: 'Manual reminder check completed',
+                data: {
+                    result
+                }
+            });
+
+        } catch (error) {
+            logger.error('Trigger manual reminder check error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while triggering manual reminder check'
+            });
+        }
+    }
+
+    /**
+     * Update scheduler configuration
+     */
+    static async updateSchedulerConfig(req: Request, res: Response): Promise<void> {
+        try {
+            // Only super admin can update scheduler configuration
+            if (req.user!.role !== 'super_admin') {
+                res.status(403).json({
+                    success: false,
+                    message: 'Access denied: Only Super Admins can update scheduler configuration'
+                });
+                return;
+            }
+
+            const {
+                enabled,
+                cronExpression,
+                batchSize,
+                maxConcurrentNotifications,
+                retryDelayMinutes,
+                maxRetries
+            } = req.body;
+
+            const scheduler = ReminderSchedulerService.getInstance();
+            const oldConfig = scheduler.getConfig();
+
+            // Validate cron expression if provided
+            if (cronExpression) {
+                try {
+                    // Basic validation - you might want to use a cron validation library
+                    const cronParts = cronExpression.split(' ');
+                    if (cronParts.length !== 5) {
+                        res.status(400).json({
+                            success: false,
+                            message: 'Invalid cron expression format. Expected 5 parts (minute hour day month weekday)'
+                        });
+                        return;
+                    }
+                } catch (error) {
+                    res.status(400).json({
+                        success: false,
+                        message: 'Invalid cron expression'
+                    });
+                    return;
+                }
+            }
+
+            // Update configuration
+            const newConfig: any = {};
+            if (enabled !== undefined) newConfig.enabled = enabled;
+            if (cronExpression !== undefined) newConfig.cronExpression = cronExpression;
+            if (batchSize !== undefined) newConfig.batchSize = Math.max(1, Math.min(1000, batchSize));
+            if (maxConcurrentNotifications !== undefined) newConfig.maxConcurrentNotifications = Math.max(1, Math.min(100, maxConcurrentNotifications));
+            if (retryDelayMinutes !== undefined) newConfig.retryDelayMinutes = Math.max(1, Math.min(1440, retryDelayMinutes));
+            if (maxRetries !== undefined) newConfig.maxRetries = Math.max(0, Math.min(10, maxRetries));
+
+            scheduler.updateConfig(newConfig);
+
+            // Log configuration update
+            await AuditLog.logActivity(
+                req.user!._id,
+                'UPDATE_SCHEDULER_CONFIG',
+                'System',
+                {
+                    changes: {
+                        old: oldConfig,
+                        new: scheduler.getConfig()
+                    },
+                    ipAddress: req.ip || 'unknown',
+                    userAgent: req.get('User-Agent') || 'unknown',
+                    success: true,
+                    metadata: {
+                        method: req.method,
+                        url: req.originalUrl,
+                        updatedBy: req.user!.email
+                    }
+                }
+            );
+
+            logger.info(`Scheduler configuration updated by user ${req.user!.email}`, {
+                oldConfig,
+                newConfig: scheduler.getConfig()
+            });
+
+            res.status(200).json({
+                success: true,
+                message: 'Scheduler configuration updated successfully',
+                data: {
+                    config: scheduler.getConfig()
+                }
+            });
+
+        } catch (error) {
+            logger.error('Update scheduler config error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error while updating scheduler configuration'
             });
         }
     }
