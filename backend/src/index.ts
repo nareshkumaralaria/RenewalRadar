@@ -49,12 +49,14 @@ import authRoutes from './routes/authRoutes';
 import auditRoutes from './routes/auditRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import costAnalyticsRoutes from './routes/costAnalyticsRoutes';
 
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/cost-analytics', costAnalyticsRoutes);
 
 // Catch-all for undefined API routes
 app.use('/api', (req, res) => {

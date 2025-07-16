@@ -63,7 +63,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
  * @param allowedRoles - Array of roles that can access the route
  */
 export const authorize = (allowedRoles: Array<'super_admin' | 'admin' | 'developer'>) => {
-    return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    return (req: Request, res: Response, next: NextFunction): void => {
         try {
             if (!req.user) {
                 res.status(401).json({
