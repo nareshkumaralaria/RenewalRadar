@@ -187,10 +187,97 @@ export function CostAnalyticsDashboard({ userRole }: CostAnalyticsDashboardProps
 
     const handleExport = async (format: 'csv' | 'pdf') => {
         try {
-            // This would be implemented in task 7.3
-            console.log(`Exporting analytics as ${format}`);
-        } catch (error) {
-            console.error('Export failed:', error);
+            setError(null);
+
+            // Prepare filters for export
+            const exportFilters: Record<string, any> = {};
+
+            // Apply current date range filter
+            const now = new Date();
+            let startDate: Date | undefined;
+            let endDate: Date | undefined;
+
+            switch (dateRange) {
+                case 'last-30-days':
+                    startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+                    endDate = now;
+                    break;
+                case 'last-90-days':
+                    startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+                    endDate = now;
+                    break;
+                case 'last-12-months':
+                    startDate = new Date(now.getFullYear() - 1, now.getMonth(), 1);
+                    endDate = now;
+                    break;
+                case 'current-year':
+                    startDate = new Date(now.getFullYear(), 0, 1);
+                    endDate = now;
+                    break;
+                case 'last-year':
+                    startDate = new Date(now.getFullYear() - 1, 0, 1);
+                    endDate = new Date(now.getFullYear() - 1, 11, 31);
+                    break;
+            }
+
+            if (startDate) exportFilters.startDate = startDate.toISOString();
+            if (endDate) exportFilters.endDate = endDate.toISOString();
+            if (selectedProviders.length > 0) exportFilters.providers = selectedProviders;
+            if (selectedStatus.length > 0) exportFilters.status = selectedStatus;
+            if (minCost) exportFilters.minCost = parseFloat(minCost);
+            if (maxCost) exportFilters.maxCost = parseFloat(maxCost);
+
+            const payload = {
+                format,
+                filters: exportFilters,
+                customTitle: `Cost Analytics Report - ${dateRange}`,
+                includeCharts: format === 'pdf'
+            };
+
+            // Generate the report
+            const response = await api.post('/reports/generate', payload);
+
+            if (response.data.success) {
+                const report = response.data.data.report;
+
+                // Auto-download the report
+                setTimeout(async () => {
+                    try {
+                        const downloadResponse = await api.get(`/reports/download/${report.id}`, {
+                            responseType: 'blob'
+                        });
+
+                        // Create download link
+                        const url = window.URL.createObjectURL(new Blob([downloadResponse.data]));
+                        const link = document.createElement('a');
+                        link.href = url;
+
+                        // Get filename from response headers or use default
+                        const contentDisposition = downloadResponse.headers['content-disposition'];
+                        let filename = `cost-analytics.${format}`;
+                        if (contentDisposition) {
+                            const filenameMatch = contentDisposition.match(/filename="(.+)"/);
+                            if (filenameMatch) {
+                                filename = filenameMatch[1];
+                            }
+                        }
+
+                        link.setAttribute('download', filename);
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        window.URL.revokeObjectURL(url);
+                    } catch (downloadError) {
+                        console.error('Download failed:', downloadError);
+                        setError('Report generated but download failed. Please try again.');
+                    }
+                }, 1000);
+            }
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Export failed'
+                : 'Export failed';
+            setError(errorMessage);
         }
     };
 
