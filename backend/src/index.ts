@@ -51,6 +51,8 @@ import subscriptionRoutes from './routes/subscriptionRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 import costAnalyticsRoutes from './routes/costAnalyticsRoutes';
 import reportRoutes from './routes/reportRoutes';
+import userManagementRoutes from './routes/userManagementRoutes';
+import publicInvitationRoutes from './routes/publicInvitationRoutes';
 
 // API routes
 app.use('/api/auth', authRoutes);
@@ -59,6 +61,8 @@ app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/cost-analytics', costAnalyticsRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/users', userManagementRoutes);
+app.use('/api/invitations', publicInvitationRoutes);
 
 // Catch-all for undefined API routes
 app.use('/api', (req, res) => {
