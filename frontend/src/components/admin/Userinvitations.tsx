@@ -61,7 +61,7 @@ export function UserInvitations({ userRole }: UserInvitationsProps) {
             setLoading(true);
             setError(null);
 
-            const filters: any = {};
+            const filters: Record<string, string> = {};
             if (statusFilter) filters.status = statusFilter;
             if (roleFilter) filters.role = roleFilter;
 
@@ -103,8 +103,11 @@ export function UserInvitations({ userRole }: UserInvitationsProps) {
                 setInviteForm({ email: '', role: 'developer', customMessage: '' });
                 loadInvitations();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to send invitation');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to send invitation'
+                : 'Failed to send invitation';
+            setError(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -123,8 +126,11 @@ export function UserInvitations({ userRole }: UserInvitationsProps) {
                 setSuccess('Invitation cancelled successfully');
                 loadInvitations();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to cancel invitation');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to cancel invitation'
+                : 'Failed to cancel invitation';
+            setError(errorMessage);
         }
     };
 
@@ -137,8 +143,11 @@ export function UserInvitations({ userRole }: UserInvitationsProps) {
                 setSuccess('Invitation resent successfully');
                 loadInvitations();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to resend invitation');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to resend invitation'
+                : 'Failed to resend invitation';
+            setError(errorMessage);
         }
     };
 

@@ -190,7 +190,7 @@ export function CostAnalyticsDashboard({ userRole }: CostAnalyticsDashboardProps
             setError(null);
 
             // Prepare filters for export
-            const exportFilters: Record<string, any> = {};
+            const exportFilters: Record<string, string | Date | string[] | number> = {};
 
             // Apply current date range filter
             const now = new Date();

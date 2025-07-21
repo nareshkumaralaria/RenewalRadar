@@ -11,14 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
     Users,
-    UserPlus,
-    Settings,
-    Activity,
-    Mail,
     Search,
     Filter,
-    MoreHorizontal,
-    Edit,
     Trash2,
     Shield,
     CheckCircle,
@@ -27,7 +21,7 @@ import {
     AlertTriangle
 } from 'lucide-react';
 import { userManagementApi, User, UserFilters, UserStatistics } from '@/lib/userManagementApi';
-import { UserInvitations } from './Userinvitations';
+import { UserInvitations } from './UserInvitations';
 import { UserActivityDashboard } from './UserActivityDashboard';
 
 interface UserManagementProps {
@@ -105,7 +99,7 @@ export function UserManagement({ userRole }: UserManagementProps) {
         loadUsers();
     };
 
-    const handleFilterChange = (key: keyof UserFilters, value: any) => {
+    const handleFilterChange = (key: keyof UserFilters, value: string | boolean | undefined) => {
         setFilters(prev => ({
             ...prev,
             [key]: value === '' ? undefined : value
@@ -123,8 +117,11 @@ export function UserManagement({ userRole }: UserManagementProps) {
                 loadUsers();
                 loadStatistics();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to toggle user status');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to toggle user status'
+                : 'Failed to toggle user status';
+            setError(errorMessage);
         }
     };
 
@@ -138,8 +135,11 @@ export function UserManagement({ userRole }: UserManagementProps) {
                 loadUsers();
                 loadStatistics();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to change user role');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to change user role'
+                : 'Failed to change user role';
+            setError(errorMessage);
         }
     };
 
@@ -157,12 +157,15 @@ export function UserManagement({ userRole }: UserManagementProps) {
                 loadUsers();
                 loadStatistics();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to delete user');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to delete user'
+                : 'Failed to delete user';
+            setError(errorMessage);
         }
     };
 
-    const handleBulkUpdate = async (updateData: any) => {
+    const handleBulkUpdate = async (updateData: { isActive?: boolean; role?: 'super_admin' | 'admin' | 'developer' }) => {
         if (selectedUsers.length === 0) {
             setError('Please select users to update');
             return;
@@ -178,8 +181,11 @@ export function UserManagement({ userRole }: UserManagementProps) {
                 loadUsers();
                 loadStatistics();
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to bulk update users');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to bulk update users'
+                : 'Failed to bulk update users';
+            setError(errorMessage);
         }
     };
 

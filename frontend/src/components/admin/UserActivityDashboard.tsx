@@ -6,9 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
     Activity,
     User,
@@ -16,11 +14,9 @@ import {
     Shield,
     Eye,
     Calendar,
-    TrendingUp,
     AlertTriangle,
     CheckCircle,
     Search,
-    Filter,
     BarChart3
 } from 'lucide-react';
 import { userManagementApi, UserActivity, User as UserType } from '@/lib/userManagementApi';
@@ -31,7 +27,7 @@ interface UserActivityDashboardProps {
 
 export function UserActivityDashboard({ userRole }: UserActivityDashboardProps) {
     const [users, setUsers] = useState<UserType[]>([]);
-    const [selectedUser, setSelectedUser] = useState<UserType | null>(null);
+
     const [userActivity, setUserActivity] = useState<UserActivity | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -76,8 +72,11 @@ export function UserActivityDashboard({ userRole }: UserActivityDashboardProps) 
                 setUserActivity(response.data.activity);
                 setShowActivityDialog(true);
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to load user activity');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to load user activity'
+                : 'Failed to load user activity';
+            setError(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -358,7 +357,7 @@ export function UserActivityDashboard({ userRole }: UserActivityDashboardProps) 
                                             <Activity className="w-12 h-12 mx-auto text-gray-400 mb-4" />
                                             <h3 className="text-lg font-medium text-gray-900 mb-2">No recent activity</h3>
                                             <p className="text-gray-600">
-                                                This user hasn't performed any recent actions.
+                                                This user hasn&apos;t performed any recent actions.
                                             </p>
                                         </div>
                                     ) : (

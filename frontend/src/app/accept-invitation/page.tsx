@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,7 @@ interface InvitationData {
     expiresAt: string;
 }
 
-export default function AcceptInvitationPage() {
+function AcceptInvitationContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const token = searchParams.get('token');
@@ -61,8 +61,11 @@ export default function AcceptInvitationPage() {
             if (response.data.success) {
                 setInvitation(response.data.data.invitation);
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Invalid or expired invitation');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Invalid or expired invitation'
+                : 'Invalid or expired invitation';
+            setError(errorMessage);
         } finally {
             setValidating(false);
         }
@@ -94,8 +97,11 @@ export default function AcceptInvitationPage() {
                     router.push('/login');
                 }, 2000);
             }
-        } catch (error: any) {
-            setError(error.response?.data?.message || 'Failed to accept invitation');
+        } catch (error: unknown) {
+            const errorMessage = error instanceof Error && 'response' in error
+                ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Failed to accept invitation'
+                : 'Failed to accept invitation';
+            setError(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -255,5 +261,24 @@ export default function AcceptInvitationPage() {
                 </CardContent>
             </Card>
         </div>
+    );
+}
+
+export default function AcceptInvitationPage() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                <Card className="w-full max-w-md">
+                    <CardContent className="pt-6">
+                        <div className="text-center py-8">
+                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
+                            <p className="mt-2 text-gray-600">Loading...</p>
+                        </div>
+                    </CardContent>
+                </Card>
+            </div>
+        }>
+            <AcceptInvitationContent />
+        </Suspense>
     );
 }

@@ -106,7 +106,7 @@ export function ReportGenerator({ userRole }: ReportGeneratorProps) {
             setError(null);
             setSuccess(null);
 
-            const filters: Record<string, any> = {};
+            const filters: Record<string, string | Date | string[]> = {};
 
             // Apply date range filter
             const now = new Date();

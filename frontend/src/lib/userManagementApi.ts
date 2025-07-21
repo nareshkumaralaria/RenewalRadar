@@ -87,14 +87,16 @@ export interface InvitationRequest {
 export const userManagementApi = {
     // User CRUD operations
     async getUsers(filters: UserFilters = {}, page = 1, limit = 10, sortBy = 'createdAt', sortOrder: 'asc' | 'desc' = 'desc') {
-        const params = new URLSearchParams({
-            page: page.toString(),
-            limit: limit.toString(),
-            sortBy,
-            sortOrder,
-            ...Object.fromEntries(
-                Object.entries(filters).filter(([_, value]) => value !== undefined && value !== '')
-            )
+        const params = new URLSearchParams();
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        params.append('sortBy', sortBy);
+        params.append('sortOrder', sortOrder);
+
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== undefined && value !== '') {
+                params.append(key, value.toString());
+            }
         });
 
         const response = await api.get(`/users?${params}`);
@@ -148,15 +150,17 @@ export const userManagementApi = {
     },
 
     // User invitations
-    async getInvitations(filters: any = {}, page = 1, limit = 10, sortBy = 'invitedAt', sortOrder: 'asc' | 'desc' = 'desc') {
-        const params = new URLSearchParams({
-            page: page.toString(),
-            limit: limit.toString(),
-            sortBy,
-            sortOrder,
-            ...Object.fromEntries(
-                Object.entries(filters).filter(([_, value]) => value !== undefined && value !== '')
-            )
+    async getInvitations(filters: Record<string, string> = {}, page = 1, limit = 10, sortBy = 'invitedAt', sortOrder: 'asc' | 'desc' = 'desc') {
+        const params = new URLSearchParams();
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        params.append('sortBy', sortBy);
+        params.append('sortOrder', sortOrder);
+
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== undefined && value !== '') {
+                params.append(key, value);
+            }
         });
 
         const response = await api.get(`/users/invitations?${params}`);
