@@ -2,142 +2,176 @@
 
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { LogOut, User, Shield, Settings } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+    CreditCard,
+    DollarSign,
+    TrendingUp,
+    AlertTriangle,
+    Users,
+    BarChart3,
+    Plus,
+    Activity
+} from 'lucide-react';
+import Link from 'next/link';
+import { UpcomingRenewalsWidget } from '@/components/dashboard/UpcomingRenewalsWidget';
+import { CostOverviewWidget } from '@/components/dashboard/CostOverviewWidget';
+import { RecentActivityWidget } from '@/components/dashboard/RecentActivityWidget';
+import { SystemHealthWidget } from '@/components/dashboard/SystemHealthWidget';
 
 function DashboardContent() {
-    const { user, logout } = useAuth();
+    const { user } = useAuth();
 
-    const handleLogout = () => {
-        logout();
+    // Mock data - in real app, this would come from APIs
+    const stats = {
+        totalSubscriptions: 12,
+        activeSubscriptions: 10,
+        monthlyCost: 2450.00,
+        expiringThisMonth: 3
     };
 
-    const getRoleBadgeVariant = (role: string) => {
-        switch (role) {
-            case 'super_admin':
-                return 'destructive';
-            case 'admin':
-                return 'default';
-            case 'developer':
-                return 'secondary';
-            default:
-                return 'outline';
-        }
-    };
 
-    const getRoleIcon = (role: string) => {
-        switch (role) {
-            case 'super_admin':
-                return <Shield className="h-4 w-4" />;
-            case 'admin':
-                return <Settings className="h-4 w-4" />;
-            case 'developer':
-                return <User className="h-4 w-4" />;
-            default:
-                return <User className="h-4 w-4" />;
-        }
-    };
+
+    const canViewAnalytics = ['super_admin', 'admin'].includes(user?.role || '');
+    const canManageUsers = user?.role === 'super_admin';
 
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="bg-white shadow">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex justify-between items-center py-6">
-                        <div className="flex items-center">
-                            <h1 className="text-2xl font-bold text-gray-900">
-                                API Subscription Manager
-                            </h1>
-                        </div>
-                        <div className="flex items-center space-x-4">
-                            <div className="flex items-center space-x-2">
-                                {getRoleIcon(user?.role || '')}
-                                <Badge variant={getRoleBadgeVariant(user?.role || '')}>
-                                    {user?.role?.replace('_', ' ').toUpperCase()}
-                                </Badge>
-                            </div>
-                            <span className="text-sm text-gray-700">{user?.email}</span>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleLogout}
-                                className="flex items-center space-x-2"
-                            >
-                                <LogOut className="h-4 w-4" />
-                                <span>Logout</span>
-                            </Button>
-                        </div>
-                    </div>
+        <ProtectedRoute>
+            <div className="p-6 space-y-6">
+                {/* Welcome Section */}
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900">
+                        Welcome back, {user?.email?.split('@')[0]}!
+                    </h1>
+                    <p className="text-gray-600">
+                        Here&apos;s what&apos;s happening with your API subscriptions today.
+                    </p>
                 </div>
-            </div>
 
-            <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-                <div className="px-4 py-6 sm:px-0">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Welcome Back!</CardTitle>
-                                <CardDescription>
-                                    You&apos;re successfully logged in to the API Subscription Manager
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="space-y-2">
-                                    <p className="text-sm">
-                                        <strong>Email:</strong> {user?.email}
-                                    </p>
-                                    <p className="text-sm">
-                                        <strong>Role:</strong> {user?.role?.replace('_', ' ').toUpperCase()}
-                                    </p>
-                                    <p className="text-sm">
-                                        <strong>Status:</strong> {user?.isActive ? 'Active' : 'Inactive'}
-                                    </p>
-                                    <p className="text-sm">
-                                        <strong>Email Verified:</strong> {user?.emailVerified ? 'Yes' : 'No'}
+                {/* Stats Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <Card>
+                        <CardContent className="pt-6">
+                            <div className="flex items-center">
+                                <CreditCard className="h-8 w-8 text-blue-600" />
+                                <div className="ml-4">
+                                    <p className="text-sm font-medium text-gray-600">Total Subscriptions</p>
+                                    <p className="text-2xl font-bold text-gray-900">{stats.totalSubscriptions}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="pt-6">
+                            <div className="flex items-center">
+                                <TrendingUp className="h-8 w-8 text-green-600" />
+                                <div className="ml-4">
+                                    <p className="text-sm font-medium text-gray-600">Active</p>
+                                    <p className="text-2xl font-bold text-gray-900">{stats.activeSubscriptions}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="pt-6">
+                            <div className="flex items-center">
+                                <DollarSign className="h-8 w-8 text-purple-600" />
+                                <div className="ml-4">
+                                    <p className="text-sm font-medium text-gray-600">Monthly Cost</p>
+                                    <p className="text-2xl font-bold text-gray-900">
+                                        ${stats.monthlyCost.toLocaleString()}
                                     </p>
                                 </div>
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </CardContent>
+                    </Card>
 
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>API Subscriptions</CardTitle>
-                                <CardDescription>
-                                    Manage your third-party API subscriptions
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm text-muted-foreground">
-                                    Coming soon - API subscription management features will be available here.
-                                </p>
-                            </CardContent>
-                        </Card>
-
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Cost Analytics</CardTitle>
-                                <CardDescription>
-                                    Track and analyze API costs
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm text-muted-foreground">
-                                    Coming soon - Cost analysis and reporting features will be available here.
-                                </p>
-                            </CardContent>
-                        </Card>
-                    </div>
+                    <Card>
+                        <CardContent className="pt-6">
+                            <div className="flex items-center">
+                                <AlertTriangle className="h-8 w-8 text-yellow-600" />
+                                <div className="ml-4">
+                                    <p className="text-sm font-medium text-gray-600">Expiring Soon</p>
+                                    <p className="text-2xl font-bold text-gray-900">{stats.expiringThisMonth}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </div>
+
+                {/* Main Dashboard Widgets */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    {/* Upcoming Renewals Widget */}
+                    <UpcomingRenewalsWidget />
+
+                    {/* Recent Activity Widget */}
+                    <RecentActivityWidget />
+                </div>
+
+                {/* Cost Overview Widget */}
+                {canViewAnalytics && (
+                    <CostOverviewWidget />
+                )}
+
+                {/* System Health Widget */}
+                {canViewAnalytics && (
+                    <SystemHealthWidget />
+                )}
+
+                {/* Quick Actions */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Quick Actions</CardTitle>
+                        <CardDescription>
+                            Common tasks and shortcuts
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <Link href="/dashboard/subscriptions?action=add">
+                                <Button className="w-full h-20 flex flex-col items-center justify-center space-y-2">
+                                    <Plus className="h-6 w-6" />
+                                    <span>Add Subscription</span>
+                                </Button>
+                            </Link>
+
+                            {canViewAnalytics && (
+                                <Link href="/dashboard/analytics">
+                                    <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center space-y-2">
+                                        <BarChart3 className="h-6 w-6" />
+                                        <span>View Analytics</span>
+                                    </Button>
+                                </Link>
+                            )}
+
+                            {canViewAnalytics && (
+                                <Link href="/dashboard/reports">
+                                    <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center space-y-2">
+                                        <Activity className="h-6 w-6" />
+                                        <span>Generate Report</span>
+                                    </Button>
+                                </Link>
+                            )}
+
+                            {canManageUsers && (
+                                <Link href="/dashboard/admin">
+                                    <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center space-y-2">
+                                        <Users className="h-6 w-6" />
+                                        <span>Manage Users</span>
+                                    </Button>
+                                </Link>
+                            )}
+                        </div>
+                    </CardContent>
+                </Card>
             </div>
-        </div>
+        </ProtectedRoute>
     );
 }
 
 export default function DashboardPage() {
-    return (
-        <ProtectedRoute>
-            <DashboardContent />
-        </ProtectedRoute>
-    );
+    return <DashboardContent />;
 }
