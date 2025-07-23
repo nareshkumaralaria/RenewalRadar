@@ -282,24 +282,24 @@ export function SystemHealthWidget({ className }: SystemHealthWidgetProps) {
                         {/* System Metrics */}
                         <div>
                             <h3 className="text-sm font-medium text-gray-900 mb-3">System Metrics</h3>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-3">
                                 {metrics.map((metric) => (
-                                    <div key={metric.id} className="flex items-center justify-between p-3 border rounded-lg">
-                                        <div className="flex items-center space-x-3">
+                                    <div key={metric.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded-lg space-y-2 sm:space-y-0 touch-manipulation">
+                                        <div className="flex items-center space-x-3 flex-1 min-w-0">
                                             {getMetricIcon(metric.name)}
-                                            <div>
+                                            <div className="flex-1 min-w-0">
                                                 <div className="flex items-center space-x-2">
-                                                    <p className="text-sm font-medium text-gray-900">
+                                                    <p className="text-sm font-medium text-gray-900 truncate">
                                                         {metric.name}
                                                     </p>
                                                     {getTrendIndicator(metric.trend)}
                                                 </div>
-                                                <p className="text-xs text-gray-600">
+                                                <p className="text-xs text-gray-600 line-clamp-2">
                                                     {metric.description}
                                                 </p>
                                             </div>
                                         </div>
-                                        <div className="flex items-center space-x-2">
+                                        <div className="flex items-center justify-between sm:justify-end space-x-2 flex-shrink-0">
                                             <span className="text-sm font-semibold text-gray-900">
                                                 {metric.value}
                                             </span>
@@ -315,14 +315,14 @@ export function SystemHealthWidget({ className }: SystemHealthWidgetProps) {
                             <h3 className="text-sm font-medium text-gray-900 mb-3">Service Status</h3>
                             <div className="space-y-2">
                                 {services.map((service) => (
-                                    <div key={service.id} className="flex items-center justify-between p-3 border rounded-lg">
-                                        <div className="flex items-center space-x-3">
-                                            <Server className="h-4 w-4 text-gray-500" />
-                                            <div>
-                                                <p className="text-sm font-medium text-gray-900">
+                                    <div key={service.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded-lg space-y-2 sm:space-y-0 touch-manipulation">
+                                        <div className="flex items-center space-x-3 flex-1 min-w-0">
+                                            <Server className="h-4 w-4 text-gray-500 flex-shrink-0" />
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-sm font-medium text-gray-900 truncate">
                                                     {service.name}
                                                 </p>
-                                                <div className="flex items-center space-x-4 text-xs text-gray-600">
+                                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600">
                                                     <span>Uptime: {service.uptime}</span>
                                                     <span>Response: {service.responseTime}ms</span>
                                                     {service.lastIncident && (
@@ -333,7 +333,7 @@ export function SystemHealthWidget({ className }: SystemHealthWidgetProps) {
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="flex items-center space-x-2">
+                                        <div className="flex items-center justify-between sm:justify-end space-x-2 flex-shrink-0">
                                             {getStatusBadge(service.status)}
                                             {getStatusIcon(service.status)}
                                         </div>

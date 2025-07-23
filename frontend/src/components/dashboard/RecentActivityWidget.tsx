@@ -5,282 +5,245 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-    Activity,
-    Bell,
-    Plus,
-    Edit,
-    Trash2,
+    Shield,
+    Server,
+    Database,
+    Wifi,
     AlertTriangle,
     CheckCircle,
-    Info,
-    User,
-    CreditCard,
-    Eye,
-    Clock
+    XCircle,
+    Clock,
+    Activity,
+    Zap,
+    HardDrive,
+    Cpu,
+    RefreshCw
 } from 'lucide-react';
-import Link from 'next/link';
 
-interface ActivityItem {
+interface SystemMetric {
     id: string;
-    type: 'subscription' | 'user' | 'system' | 'notification';
-    action: 'create' | 'update' | 'delete' | 'login' | 'expire' | 'renew' | 'alert';
-    title: string;
+    name: string;
+    status: 'healthy' | 'warning' | 'critical' | 'offline';
+    value: string;
     description: string;
-    timestamp: string;
-    user?: {
-        email: string;
-        role: string;
+    lastChecked: string;
+    trend?: 'up' | 'down' | 'stable';
+    details?: {
+        current: number;
+        threshold: number;
+        unit: string;
     };
-    metadata?: Record<string, unknown>;
 }
 
-interface Notification {
+interface ServiceStatus {
     id: string;
-    type: 'info' | 'warning' | 'error' | 'success';
-    title: string;
-    message: string;
-    timestamp: string;
-    read: boolean;
-    actionUrl?: string;
+    name: string;
+    status: 'online' | 'degraded' | 'offline';
+    uptime: string;
+    responseTime: number;
+    lastIncident?: string;
 }
 
-interface RecentActivityWidgetProps {
+interface SystemHealthWidgetProps {
     className?: string;
-    showNotifications?: boolean;
 }
 
-export function RecentActivityWidget({ className, showNotifications = true }: RecentActivityWidgetProps) {
-    const [activities, setActivities] = useState<ActivityItem[]>([]);
-    const [notifications, setNotifications] = useState<Notification[]>([]);
+export function SystemHealthWidget({ className }: SystemHealthWidgetProps) {
+    const [metrics, setMetrics] = useState<SystemMetric[]>([]);
+    const [services, setServices] = useState<ServiceStatus[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'activity' | 'notifications'>('activity');
+    const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
 
     // Mock data - in real app, this would come from API
     useEffect(() => {
-        const mockActivities: ActivityItem[] = [
+        const mockMetrics: SystemMetric[] = [
             {
                 id: '1',
-                type: 'subscription',
-                action: 'create',
-                title: 'New subscription added',
-                description: 'OpenAI API subscription created',
-                timestamp: '2 hours ago',
-                user: {
-                    email: 'john@company.com',
-                    role: 'developer'
-                },
-                metadata: {
-                    subscriptionName: 'OpenAI API',
-                    cost: 500
+                name: 'API Response Time',
+                status: 'healthy',
+                value: '145ms',
+                description: 'Average response time across all endpoints',
+                lastChecked: '2 minutes ago',
+                trend: 'stable',
+                details: {
+                    current: 145,
+                    threshold: 500,
+                    unit: 'ms'
                 }
             },
             {
                 id: '2',
-                type: 'subscription',
-                action: 'update',
-                title: 'Subscription updated',
-                description: 'Stripe API plan changed to Pro',
-                timestamp: '5 hours ago',
-                user: {
-                    email: 'admin@company.com',
-                    role: 'admin'
+                name: 'Database Performance',
+                status: 'healthy',
+                value: '98.5%',
+                description: 'Query success rate',
+                lastChecked: '1 minute ago',
+                trend: 'up',
+                details: {
+                    current: 98.5,
+                    threshold: 95,
+                    unit: '%'
                 }
             },
             {
                 id: '3',
-                type: 'system',
-                action: 'alert',
-                title: 'Subscription expiring',
-                description: 'Weather API expires in 3 days',
-                timestamp: '1 day ago'
+                name: 'Memory Usage',
+                status: 'warning',
+                value: '78%',
+                description: 'Server memory utilization',
+                lastChecked: '30 seconds ago',
+                trend: 'up',
+                details: {
+                    current: 78,
+                    threshold: 80,
+                    unit: '%'
+                }
             },
             {
                 id: '4',
-                type: 'user',
-                action: 'login',
-                title: 'User login',
-                description: 'New user logged in',
-                timestamp: '1 day ago',
-                user: {
-                    email: 'jane@company.com',
-                    role: 'developer'
+                name: 'Disk Space',
+                status: 'healthy',
+                value: '45%',
+                description: 'Storage utilization',
+                lastChecked: '5 minutes ago',
+                trend: 'stable',
+                details: {
+                    current: 45,
+                    threshold: 85,
+                    unit: '%'
                 }
             },
             {
                 id: '5',
-                type: 'subscription',
-                action: 'renew',
-                title: 'Subscription renewed',
-                description: 'SendGrid API automatically renewed',
-                timestamp: '2 days ago'
+                name: 'Error Rate',
+                status: 'healthy',
+                value: '0.02%',
+                description: 'Application error rate',
+                lastChecked: '1 minute ago',
+                trend: 'down',
+                details: {
+                    current: 0.02,
+                    threshold: 1,
+                    unit: '%'
+                }
             }
         ];
 
-        const mockNotifications: Notification[] = [
+        const mockServices: ServiceStatus[] = [
             {
                 id: '1',
-                type: 'warning',
-                title: 'Subscription Expiring Soon',
-                message: 'Your OpenAI API subscription expires in 3 days',
-                timestamp: '2 hours ago',
-                read: false,
-                actionUrl: '/dashboard/subscriptions'
+                name: 'Authentication Service',
+                status: 'online',
+                uptime: '99.9%',
+                responseTime: 120
             },
             {
                 id: '2',
-                type: 'info',
-                title: 'New Feature Available',
-                message: 'Cost analytics dashboard is now available',
-                timestamp: '1 day ago',
-                read: false,
-                actionUrl: '/dashboard/analytics'
+                name: 'Subscription API',
+                status: 'online',
+                uptime: '99.8%',
+                responseTime: 180
             },
             {
                 id: '3',
-                type: 'success',
-                title: 'Payment Processed',
-                message: 'Monthly subscription payment completed successfully',
-                timestamp: '2 days ago',
-                read: true
+                name: 'Notification Service',
+                status: 'degraded',
+                uptime: '97.2%',
+                responseTime: 450,
+                lastIncident: '2 hours ago'
             },
             {
                 id: '4',
-                type: 'error',
-                title: 'Payment Failed',
-                message: 'Unable to process payment for Weather API',
-                timestamp: '3 days ago',
-                read: true,
-                actionUrl: '/dashboard/subscriptions'
+                name: 'Analytics Engine',
+                status: 'online',
+                uptime: '99.5%',
+                responseTime: 200
             }
         ];
 
         setTimeout(() => {
-            setActivities(mockActivities);
-            setNotifications(mockNotifications);
+            setMetrics(mockMetrics);
+            setServices(mockServices);
             setLoading(false);
+            setLastUpdate(new Date());
         }, 1000);
     }, []);
 
-    const getActivityIcon = (type: string, action: string) => {
-        if (type === 'subscription') {
-            switch (action) {
-                case 'create': return <Plus className="h-4 w-4 text-green-500" />;
-                case 'update': return <Edit className="h-4 w-4 text-blue-500" />;
-                case 'delete': return <Trash2 className="h-4 w-4 text-red-500" />;
-                case 'renew': return <CheckCircle className="h-4 w-4 text-green-500" />;
-                default: return <CreditCard className="h-4 w-4 text-gray-500" />;
-            }
-        } else if (type === 'user') {
-            return <User className="h-4 w-4 text-blue-500" />;
-        } else if (type === 'system') {
-            return <AlertTriangle className="h-4 w-4 text-yellow-500" />;
+    const getStatusIcon = (status: string) => {
+        switch (status) {
+            case 'healthy':
+            case 'online':
+                return <CheckCircle className="h-4 w-4 text-green-500" />;
+            case 'warning':
+            case 'degraded':
+                return <AlertTriangle className="h-4 w-4 text-yellow-500" />;
+            case 'critical':
+            case 'offline':
+                return <XCircle className="h-4 w-4 text-red-500" />;
+            default:
+                return <Clock className="h-4 w-4 text-gray-500" />;
+        }
+    };
+
+    const getStatusBadge = (status: string) => {
+        switch (status) {
+            case 'healthy':
+            case 'online':
+                return <Badge className="bg-green-100 text-green-800">Healthy</Badge>;
+            case 'warning':
+            case 'degraded':
+                return <Badge className="bg-yellow-100 text-yellow-800">Warning</Badge>;
+            case 'critical':
+            case 'offline':
+                return <Badge className="bg-red-100 text-red-800">Critical</Badge>;
+            default:
+                return <Badge variant="outline">Unknown</Badge>;
+        }
+    };
+
+    const getMetricIcon = (name: string) => {
+        if (name.includes('Response Time') || name.includes('Performance')) {
+            return <Zap className="h-4 w-4 text-blue-500" />;
+        } else if (name.includes('Memory') || name.includes('CPU')) {
+            return <Cpu className="h-4 w-4 text-purple-500" />;
+        } else if (name.includes('Disk') || name.includes('Storage')) {
+            return <HardDrive className="h-4 w-4 text-orange-500" />;
+        } else if (name.includes('Database')) {
+            return <Database className="h-4 w-4 text-green-500" />;
         }
         return <Activity className="h-4 w-4 text-gray-500" />;
     };
 
-    const getNotificationIcon = (type: string) => {
-        switch (type) {
-            case 'warning': return <AlertTriangle className="h-4 w-4 text-yellow-500" />;
-            case 'error': return <AlertTriangle className="h-4 w-4 text-red-500" />;
-            case 'success': return <CheckCircle className="h-4 w-4 text-green-500" />;
-            default: return <Info className="h-4 w-4 text-blue-500" />;
+    const getTrendIndicator = (trend?: string) => {
+        if (!trend) return null;
+
+        switch (trend) {
+            case 'up':
+                return <span className="text-green-600 text-xs">↗</span>;
+            case 'down':
+                return <span className="text-red-600 text-xs">↘</span>;
+            default:
+                return <span className="text-gray-600 text-xs">→</span>;
         }
     };
 
-    const getNotificationBadgeColor = (type: string) => {
-        switch (type) {
-            case 'warning': return 'bg-yellow-100 text-yellow-800';
-            case 'error': return 'bg-red-100 text-red-800';
-            case 'success': return 'bg-green-100 text-green-800';
-            default: return 'bg-blue-100 text-blue-800';
-        }
+    const refreshData = () => {
+        setLoading(true);
+        // Simulate API call
+        setTimeout(() => {
+            setLoading(false);
+            setLastUpdate(new Date());
+        }, 1000);
     };
 
-    const unreadCount = notifications.filter(n => !n.read).length;
+    const overallHealth = () => {
+        const criticalCount = metrics.filter(m => m.status === 'critical').length;
+        const warningCount = metrics.filter(m => m.status === 'warning').length;
 
-    const renderActivityList = () => (
-        <div className="space-y-4">
-            {activities.slice(0, 6).map((activity) => (
-                <div key={activity.id} className="flex items-start space-x-3 p-3 rounded-lg hover:bg-gray-50">
-                    <div className="flex-shrink-0 mt-0.5">
-                        {getActivityIcon(activity.type, activity.action)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                            <p className="text-sm font-medium text-gray-900">
-                                {activity.title}
-                            </p>
-                            <span className="text-xs text-gray-500 flex items-center">
-                                <Clock className="h-3 w-3 mr-1" />
-                                {activity.timestamp}
-                            </span>
-                        </div>
-                        <p className="text-sm text-gray-600 mt-1">
-                            {activity.description}
-                        </p>
-                        {activity.user && (
-                            <div className="flex items-center space-x-2 mt-2">
-                                <Badge variant="outline" className="text-xs">
-                                    {activity.user.email}
-                                </Badge>
-                                <Badge variant="secondary" className="text-xs">
-                                    {activity.user.role}
-                                </Badge>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            ))}
-        </div>
-    );
-
-    const renderNotificationsList = () => (
-        <div className="space-y-3">
-            {notifications.slice(0, 6).map((notification) => (
-                <div
-                    key={notification.id}
-                    className={`p-3 rounded-lg border ${notification.read ? 'bg-gray-50' : 'bg-blue-50 border-blue-200'
-                        }`}
-                >
-                    <div className="flex items-start space-x-3">
-                        <div className="flex-shrink-0 mt-0.5">
-                            {getNotificationIcon(notification.type)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                                <p className="text-sm font-medium text-gray-900">
-                                    {notification.title}
-                                </p>
-                                <div className="flex items-center space-x-2">
-                                    {!notification.read && (
-                                        <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                                    )}
-                                    <span className="text-xs text-gray-500">
-                                        {notification.timestamp}
-                                    </span>
-                                </div>
-                            </div>
-                            <p className="text-sm text-gray-600 mt-1">
-                                {notification.message}
-                            </p>
-                            <div className="flex items-center justify-between mt-2">
-                                <Badge className={`text-xs ${getNotificationBadgeColor(notification.type)}`}>
-                                    {notification.type.toUpperCase()}
-                                </Badge>
-                                {notification.actionUrl && (
-                                    <Link href={notification.actionUrl}>
-                                        <Button variant="ghost" size="sm" className="text-xs">
-                                            View Details
-                                        </Button>
-                                    </Link>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            ))}
-        </div>
-    );
+        if (criticalCount > 0) return 'critical';
+        if (warningCount > 0) return 'warning';
+        return 'healthy';
+    };
 
     return (
         <Card className={className}>
@@ -288,68 +251,125 @@ export function RecentActivityWidget({ className, showNotifications = true }: Re
                 <div className="flex items-center justify-between">
                     <div>
                         <CardTitle className="flex items-center">
-                            <Activity className="h-5 w-5 mr-2" />
-                            Recent Activity
+                            <Shield className="h-5 w-5 mr-2" />
+                            System Health
                         </CardTitle>
                         <CardDescription>
-                            Latest system activities and notifications
+                            Real-time system metrics and service status
                         </CardDescription>
                     </div>
                     <div className="flex items-center space-x-2">
-                        {showNotifications && (
-                            <div className="flex rounded-md border">
-                                <Button
-                                    variant={activeTab === 'activity' ? 'default' : 'ghost'}
-                                    size="sm"
-                                    onClick={() => setActiveTab('activity')}
-                                    className="rounded-r-none"
-                                >
-                                    Activity
-                                </Button>
-                                <Button
-                                    variant={activeTab === 'notifications' ? 'default' : 'ghost'}
-                                    size="sm"
-                                    onClick={() => setActiveTab('notifications')}
-                                    className="rounded-l-none relative"
-                                >
-                                    <Bell className="h-4 w-4 mr-1" />
-                                    Notifications
-                                    {unreadCount > 0 && (
-                                        <span className="absolute -top-1 -right-1 h-4 w-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
-                                            {unreadCount}
-                                        </span>
-                                    )}
-                                </Button>
-                            </div>
-                        )}
-                        <Link href={activeTab === 'activity' ? '/dashboard/audit' : '/dashboard/notifications'}>
-                            <Button variant="outline" size="sm">
-                                <Eye className="h-4 w-4 mr-2" />
-                                View All
-                            </Button>
-                        </Link>
+                        {getStatusBadge(overallHealth())}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={refreshData}
+                            disabled={loading}
+                        >
+                            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                            Refresh
+                        </Button>
                     </div>
                 </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
                 {loading ? (
                     <div className="flex items-center justify-center py-8">
                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
                     </div>
                 ) : (
                     <>
-                        {activeTab === 'activity' ? renderActivityList() : renderNotificationsList()}
+                        {/* System Metrics */}
+                        <div>
+                            <h3 className="text-sm font-medium text-gray-900 mb-3">System Metrics</h3>
+                            <div className="grid grid-cols-1 gap-3">
+                                {metrics.map((metric) => (
+                                    <div key={metric.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded-lg space-y-2 sm:space-y-0 touch-manipulation">
+                                        <div className="flex items-center space-x-3 flex-1 min-w-0">
+                                            {getMetricIcon(metric.name)}
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center space-x-2">
+                                                    <p className="text-sm font-medium text-gray-900 truncate">
+                                                        {metric.name}
+                                                    </p>
+                                                    {getTrendIndicator(metric.trend)}
+                                                </div>
+                                                <p className="text-xs text-gray-600 line-clamp-2">
+                                                    {metric.description}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center justify-between sm:justify-end space-x-2 flex-shrink-0">
+                                            <span className="text-sm font-semibold text-gray-900">
+                                                {metric.value}
+                                            </span>
+                                            {getStatusIcon(metric.status)}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
 
-                        {/* Summary */}
-                        <div className="mt-4 pt-4 border-t border-gray-200">
-                            <div className="flex items-center justify-between text-sm text-gray-600">
-                                <span>
-                                    {activeTab === 'activity'
-                                        ? `${activities.length} activities in the last 7 days`
-                                        : `${unreadCount} unread notifications`
-                                    }
-                                </span>
-                                <span>Last updated: 5 minutes ago</span>
+                        {/* Service Status */}
+                        <div>
+                            <h3 className="text-sm font-medium text-gray-900 mb-3">Service Status</h3>
+                            <div className="space-y-2">
+                                {services.map((service) => (
+                                    <div key={service.id} className="flex items-center justify-between p-3 border rounded-lg">
+                                        <div className="flex items-center space-x-3">
+                                            <Server className="h-4 w-4 text-gray-500" />
+                                            <div>
+                                                <p className="text-sm font-medium text-gray-900">
+                                                    {service.name}
+                                                </p>
+                                                <div className="flex items-center space-x-4 text-xs text-gray-600">
+                                                    <span>Uptime: {service.uptime}</span>
+                                                    <span>Response: {service.responseTime}ms</span>
+                                                    {service.lastIncident && (
+                                                        <span className="text-yellow-600">
+                                                            Last incident: {service.lastIncident}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center space-x-2">
+                                            {getStatusBadge(service.status)}
+                                            {getStatusIcon(service.status)}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Quick Stats */}
+                        <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-200">
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-green-600">
+                                    {metrics.filter(m => m.status === 'healthy').length}
+                                </p>
+                                <p className="text-xs text-gray-600">Healthy</p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-yellow-600">
+                                    {metrics.filter(m => m.status === 'warning').length}
+                                </p>
+                                <p className="text-xs text-gray-600">Warnings</p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-red-600">
+                                    {metrics.filter(m => m.status === 'critical').length}
+                                </p>
+                                <p className="text-xs text-gray-600">Critical</p>
+                            </div>
+                        </div>
+
+                        {/* Last Update */}
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-200 text-xs text-gray-600">
+                            <span>Last updated: {lastUpdate.toLocaleTimeString()}</span>
+                            <div className="flex items-center space-x-1">
+                                <Wifi className="h-3 w-3" />
+                                <span>Auto-refresh enabled</span>
                             </div>
                         </div>
                     </>

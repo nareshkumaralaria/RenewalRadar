@@ -209,13 +209,13 @@ export function UpcomingRenewalsWidget({ className }: UpcomingRenewalsWidgetProp
     const renderListView = () => (
         <div className="space-y-3">
             {renewals.slice(0, 5).map((renewal) => (
-                <div key={renewal.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50">
-                    <div className="flex items-center space-x-3">
+                <div key={renewal.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded-lg hover:bg-gray-50 space-y-2 sm:space-y-0">
+                    <div className="flex items-center space-x-3 flex-1">
                         {getStatusIcon(renewal.status)}
-                        <div className="flex-1">
-                            <h4 className="font-medium text-gray-900">{renewal.name}</h4>
-                            <p className="text-sm text-gray-600">{renewal.provider}</p>
-                            <div className="flex items-center space-x-2 mt-1">
+                        <div className="flex-1 min-w-0">
+                            <h4 className="font-medium text-gray-900 truncate">{renewal.name}</h4>
+                            <p className="text-sm text-gray-600 truncate">{renewal.provider}</p>
+                            <div className="flex items-center space-x-2 mt-1 flex-wrap">
                                 {getStatusBadge(renewal.status, renewal.daysUntil)}
                                 <span className="text-xs text-gray-500">
                                     {getDaysText(renewal.daysUntil)}
@@ -223,13 +223,15 @@ export function UpcomingRenewalsWidget({ className }: UpcomingRenewalsWidgetProp
                             </div>
                         </div>
                     </div>
-                    <div className="text-right">
-                        <p className="font-medium text-gray-900">
-                            ${renewal.cost.toFixed(2)}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                            {formatDate(renewal.renewalDate)}
-                        </p>
+                    <div className="sm:text-right text-left flex justify-between sm:block">
+                        <div>
+                            <p className="font-medium text-gray-900">
+                                ${renewal.cost.toFixed(2)}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                                {formatDate(renewal.renewalDate)}
+                            </p>
+                        </div>
                     </div>
                 </div>
             ))}

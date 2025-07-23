@@ -200,11 +200,11 @@ export function CostOverviewWidget({ className }: CostOverviewWidgetProps) {
             </CardHeader>
             <CardContent className="space-y-6">
                 {/* Key Metrics */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="space-y-2 p-3 bg-gray-50 rounded-lg sm:bg-transparent sm:p-0">
                         <p className="text-sm text-gray-600">This Month</p>
-                        <div className="flex items-center space-x-2">
-                            <p className="text-2xl font-bold text-gray-900">
+                        <div className="flex items-center justify-between sm:justify-start sm:space-x-2">
+                            <p className="text-xl sm:text-2xl font-bold text-gray-900">
                                 {formatCurrency(costData.currentMonth)}
                             </p>
                             <div className={`flex items-center space-x-1 ${isIncreasing ? 'text-red-600' : 'text-green-600'}`}>
@@ -220,21 +220,21 @@ export function CostOverviewWidget({ className }: CostOverviewWidgetProps) {
                         </div>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 p-3 bg-gray-50 rounded-lg sm:bg-transparent sm:p-0">
                         <p className="text-sm text-gray-600">Previous Month</p>
                         <p className="text-xl font-semibold text-gray-700">
                             {formatCurrency(costData.previousMonth)}
                         </p>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 p-3 bg-gray-50 rounded-lg sm:bg-transparent sm:p-0">
                         <p className="text-sm text-gray-600">Year to Date</p>
                         <p className="text-xl font-semibold text-gray-700">
                             {formatCurrency(costData.yearToDate)}
                         </p>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 p-3 bg-gray-50 rounded-lg sm:bg-transparent sm:p-0">
                         <p className="text-sm text-gray-600">Projected Annual</p>
                         <p className="text-xl font-semibold text-gray-700">
                             {formatCurrency(costData.projected)}
