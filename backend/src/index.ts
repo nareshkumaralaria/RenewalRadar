@@ -12,28 +12,86 @@ import { requestTimingMiddleware } from './middleware/audit';
 import { EmailConfigService } from './config/email';
 import { ReminderSchedulerService } from './services/reminderSchedulerService';
 
+// Enhanced security imports
+import {
+    securityHeaders,
+    xssProtection,
+    mongoSanitization,
+    parameterPollutionProtection,
+    requestSizeLimit,
+    securityLogging,
+    validateContentType
+} from './middleware/security';
+import { EnhancedSecurityMiddleware } from './middleware/enhancedSecurity';
+import { SecurityConfig, getSecurityConfig } from './config/security';
+
 // Load environment variables
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const securityConfig = getSecurityConfig();
 
-// Security middleware
-app.use(helmet());
-app.use(cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
-    credentials: true
-}));
+// Trust proxy settings for proper IP detection
+if (securityConfig.trustedProxies.length > 0) {
+    app.set('trust proxy', securityConfig.trustedProxies);
+} else {
+    app.set('trust proxy', true);
+}
 
-// Rate limiting
-app.use(generalLimiter);
+// Enhanced security headers
+app.use(securityHeaders);
+
+// CORS with enhanced security
+app.use(cors(securityConfig.cors));
+
+// MongoDB injection protection
+app.use(mongoSanitization);
+
+// HTTP Parameter Pollution protection
+app.use(parameterPollutionProtection);
+
+// XSS protection
+app.use(xssProtection);
+
+// Content type validation
+app.use(validateContentType(['application/json', 'multipart/form-data']));
+
+// Request size limiting
+app.use(requestSizeLimit(securityConfig.requestLimits.json));
+
+// Security logging and monitoring
+app.use(securityLogging);
+
+// Enhanced security analysis
+app.use(EnhancedSecurityMiddleware.securityAnalysis);
+
+// Progressive delay for suspicious activity
+app.use(EnhancedSecurityMiddleware.progressiveDelay);
+
+// Enhanced rate limiting
+app.use(EnhancedSecurityMiddleware.createEnhancedRateLimit(securityConfig.rateLimiting.general));
+
+// Unauthorized access monitoring
+app.use(EnhancedSecurityMiddleware.unauthorizedAccessMonitor);
 
 // Request timing middleware for audit logging
 app.use(requestTimingMiddleware);
 
-// Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+// Body parsing middleware with size limits
+app.use(express.json({
+    limit: securityConfig.requestLimits.json,
+    verify: (req, res, buf) => {
+        // Additional verification can be added here
+        if (buf.length > securityConfig.fileUpload.maxSize) {
+            throw new Error('Request entity too large');
+        }
+    }
+}));
+app.use(express.urlencoded({
+    extended: true,
+    limit: securityConfig.requestLimits.urlencoded
+}));
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -43,6 +101,12 @@ app.get('/health', (req, res) => {
         service: 'API Subscription Manager Backend'
     });
 });
+
+// Security metrics endpoint (admin only)
+app.get('/api/security/metrics',
+    EnhancedSecurityMiddleware.createEnhancedRateLimit({ windowMs: 60000, max: 10 }),
+    EnhancedSecurityMiddleware.getSecurityMetrics
+);
 
 // Import routes
 import authRoutes from './routes/authRoutes';
