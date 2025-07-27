@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
-import mongoSanitize from 'express-mongo-sanitize';
 import hpp from 'hpp';
 import xss from 'xss';
 import { body, query, param, validationResult } from 'express-validator';
@@ -101,12 +100,74 @@ export const securityHeaders = helmet({
 /**
  * MongoDB injection protection
  */
-export const mongoSanitization = mongoSanitize({
-    replaceWith: '_',
-    onSanitize: ({ req, key }) => {
-        logger.warn(`MongoDB injection attempt detected from IP ${req.ip} on key: ${key}`);
+export const mongoSanitization = (req: Request, res: Response, next: NextFunction): void => {
+    try {
+        // Manually sanitize request data to avoid the read-only property issue
+        if (req.body && typeof req.body === 'object') {
+            req.body = sanitizeMongoData(req.body);
+        }
+
+        if (req.query && typeof req.query === 'object') {
+            // Create a new query object instead of modifying the read-only one
+            const sanitizedQuery = sanitizeMongoData(req.query);
+            Object.defineProperty(req, 'query', {
+                value: sanitizedQuery,
+                writable: true,
+                enumerable: true,
+                configurable: true
+            });
+        }
+
+        if (req.params && typeof req.params === 'object') {
+            req.params = sanitizeMongoData(req.params);
+        }
+
+        next();
+    } catch (error) {
+        logger.error('MongoDB sanitization error:', error);
+        res.status(400).json({
+            success: false,
+            message: 'Invalid request data detected'
+        });
     }
-});
+};
+
+/**
+ * Sanitize MongoDB injection patterns
+ */
+const sanitizeMongoData = (obj: any): any => {
+    if (obj === null || obj === undefined) {
+        return obj;
+    }
+
+    if (typeof obj === 'string') {
+        // Remove MongoDB operators and injection patterns
+        return obj.replace(/^\$/, '_').replace(/\./g, '_');
+    }
+
+    if (Array.isArray(obj)) {
+        return obj.map(item => sanitizeMongoData(item));
+    }
+
+    if (typeof obj === 'object') {
+        const sanitized: any = {};
+        for (const key in obj) {
+            if (obj.hasOwnProperty(key)) {
+                // Sanitize keys that start with $ or contain dots
+                const sanitizedKey = key.replace(/^\$/, '_').replace(/\./g, '_');
+                sanitized[sanitizedKey] = sanitizeMongoData(obj[key]);
+
+                // Log potential injection attempts
+                if (key !== sanitizedKey) {
+                    logger.warn(`MongoDB injection attempt detected - key sanitized: ${key} -> ${sanitizedKey}`);
+                }
+            }
+        }
+        return sanitized;
+    }
+
+    return obj;
+};
 
 /**
  * HTTP Parameter Pollution protection
@@ -119,22 +180,23 @@ export const parameterPollutionProtection = hpp({
  * Input validation middleware factory
  */
 export const validateInput = (validations: any[]) => {
-    return async (req: Request, res: Response, next: NextFunction) => {
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
         // Run all validations
         await Promise.all(validations.map(validation => validation.run(req)));
 
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             logger.warn(`Validation failed for IP ${req.ip}:`, errors.array());
-            return res.status(400).json({
+            res.status(400).json({
                 success: false,
                 message: 'Validation failed',
-                errors: errors.array().map(error => ({
+                errors: errors.array().map((error: any) => ({
                     field: error.param,
                     message: error.msg,
                     value: error.value
                 }))
             });
+            return;
         }
 
         next();
@@ -234,7 +296,7 @@ export const validationRules = {
  * Request size limiting middleware
  */
 export const requestSizeLimit = (maxSize: string = '10mb') => {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return (req: Request, res: Response, next: NextFunction): void => {
         const contentLength = req.headers['content-length'];
         if (contentLength) {
             const sizeInMB = parseInt(contentLength) / (1024 * 1024);
@@ -242,10 +304,11 @@ export const requestSizeLimit = (maxSize: string = '10mb') => {
 
             if (sizeInMB > maxSizeInMB) {
                 logger.warn(`Request size limit exceeded from IP ${req.ip}: ${sizeInMB}MB`);
-                return res.status(413).json({
+                res.status(413).json({
                     success: false,
                     message: 'Request entity too large'
                 });
+                return;
             }
         }
         next();
@@ -256,19 +319,20 @@ export const requestSizeLimit = (maxSize: string = '10mb') => {
  * IP whitelist middleware (for admin operations)
  */
 export const ipWhitelist = (allowedIPs: string[] = []) => {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return (req: Request, res: Response, next: NextFunction): void => {
         if (allowedIPs.length === 0) {
             return next(); // No whitelist configured, allow all
         }
 
-        const clientIP = req.ip || req.connection.remoteAddress || req.socket.remoteAddress;
+        const clientIP = req.ip || req.connection.remoteAddress || req.socket.remoteAddress || 'unknown';
 
         if (!allowedIPs.includes(clientIP)) {
             logger.warn(`Access denied for IP ${clientIP} - not in whitelist`);
-            return res.status(403).json({
+            res.status(403).json({
                 success: false,
                 message: 'Access denied from this IP address'
             });
+            return;
         }
 
         next();
@@ -343,7 +407,7 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction) 
     }
 
     const csrfToken = req.headers['x-csrf-token'] || req.body._csrf;
-    const sessionToken = req.session?.csrfToken;
+    const sessionToken = (req as any).session?.csrfToken;
 
     if (!csrfToken || !sessionToken || csrfToken !== sessionToken) {
         logger.warn(`CSRF token mismatch from IP ${req.ip}`);

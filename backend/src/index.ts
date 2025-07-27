@@ -3,7 +3,12 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import { connectDB } from './config/database';
-import { logger } from './utils/logger';
+import { loggingService, LogCategory } from './services/loggingService';
+import { monitoringService } from './services/monitoringService';
+import { healthCheckService } from './services/healthCheckService';
+import { alertingService } from './services/alertingService';
+import { requestLogger } from './middleware/requestLogger';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { generalLimiter } from './middleware/rateLimiting';
 import { sanitizeRequest } from './middleware/validation';
 import { EncryptionManager } from './services/encryptionService';
@@ -75,6 +80,12 @@ app.use(EnhancedSecurityMiddleware.createEnhancedRateLimit(securityConfig.rateLi
 // Unauthorized access monitoring
 app.use(EnhancedSecurityMiddleware.unauthorizedAccessMonitor);
 
+// Request logging middleware
+app.use(requestLogger);
+
+// Monitoring middleware
+app.use(monitoringService.httpMetricsMiddleware());
+
 // Request timing middleware for audit logging
 app.use(requestTimingMiddleware);
 
@@ -94,12 +105,27 @@ app.use(express.urlencoded({
 }));
 
 // Health check endpoint
-app.get('/health', (req, res) => {
-    res.status(200).json({
-        status: 'OK',
-        timestamp: new Date().toISOString(),
-        service: 'API Subscription Manager Backend'
-    });
+app.get('/health', async (req, res) => {
+    try {
+        const health = await healthCheckService.checkHealth();
+        const statusCode = health.status === 'healthy' ? 200 :
+            health.status === 'degraded' ? 200 : 503;
+
+        res.status(statusCode).json({
+            status: health.status,
+            timestamp: health.timestamp,
+            version: health.version,
+            environment: health.environment,
+            checks: health.checks
+        });
+    } catch (error) {
+        loggingService.error('Health check endpoint failed', error as Error);
+        res.status(500).json({
+            status: 'unhealthy',
+            timestamp: new Date(),
+            message: 'Health check failed'
+        });
+    }
 });
 
 // Security metrics endpoint (admin only)
@@ -117,6 +143,7 @@ import costAnalyticsRoutes from './routes/costAnalyticsRoutes';
 import reportRoutes from './routes/reportRoutes';
 import userManagementRoutes from './routes/userManagementRoutes';
 import publicInvitationRoutes from './routes/publicInvitationRoutes';
+import monitoringRoutes from './routes/monitoringRoutes';
 
 // API routes
 app.use('/api/auth', authRoutes);
@@ -127,20 +154,13 @@ app.use('/api/cost-analytics', costAnalyticsRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/users', userManagementRoutes);
 app.use('/api/invitations', publicInvitationRoutes);
+app.use('/api/monitoring', monitoringRoutes);
 
-// Catch-all for undefined API routes
-app.use('/api', (req, res) => {
-    res.status(404).json({ message: 'API endpoint not found' });
-});
+// 404 handler
+app.use(notFoundHandler);
 
 // Global error handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    logger.error('Unhandled error:', err);
-    res.status(500).json({
-        message: 'Internal server error',
-        ...(process.env.NODE_ENV === 'development' && { error: err.message })
-    });
-});
+app.use(errorHandler);
 
 // Start server
 const startServer = async () => {
@@ -154,10 +174,18 @@ const startServer = async () => {
         // Connect to database
         await connectDB();
 
-        app.listen(PORT, () => {
-            logger.info(`Server running on port ${PORT}`);
-            logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
-            logger.info('Encryption service initialized and ready');
+        const server = app.listen(PORT, () => {
+            loggingService.info(`Server running on port ${PORT}`, {
+                category: LogCategory.APPLICATION,
+                metadata: {
+                    port: PORT,
+                    environment: process.env.NODE_ENV || 'development',
+                    nodeVersion: process.version
+                }
+            });
+            loggingService.info('Encryption service initialized and ready', {
+                category: LogCategory.APPLICATION
+            });
 
             // Initialize scheduler service
             SchedulerService.initialize();
@@ -165,8 +193,48 @@ const startServer = async () => {
             // Initialize reminder scheduler service
             ReminderSchedulerService.initialize();
         });
+
+        // Graceful shutdown
+        process.on('SIGTERM', () => {
+            loggingService.info('SIGTERM received, shutting down gracefully', {
+                category: LogCategory.APPLICATION
+            });
+
+            server.close(() => {
+                loggingService.info('Server closed', {
+                    category: LogCategory.APPLICATION
+                });
+                process.exit(0);
+            });
+
+            // Force close after 10s
+            setTimeout(() => {
+                loggingService.error('Forced shutdown after timeout', new Error('Shutdown timeout'), {
+                    category: LogCategory.APPLICATION
+                });
+                process.exit(1);
+            }, 10000);
+        });
+
+        process.on('unhandledRejection', (reason, promise) => {
+            loggingService.error('Unhandled Promise Rejection', reason as Error, {
+                category: LogCategory.ERROR,
+                metadata: { promise }
+            });
+        });
+
+        process.on('uncaughtException', (error) => {
+            loggingService.error('Uncaught Exception', error, {
+                category: LogCategory.ERROR
+            });
+
+            // Exit with error
+            process.exit(1);
+        });
     } catch (error) {
-        logger.error('Failed to start server:', error);
+        loggingService.error('Failed to start server', error as Error, {
+            category: LogCategory.ERROR
+        });
         process.exit(1);
     }
 };

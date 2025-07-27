@@ -18,6 +18,8 @@ interface SignupFormProps {
 export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onSwitchToLogin }) => {
     const { register } = useAuth();
     const [formData, setFormData] = useState({
+        firstName: '',
+        lastName: '',
         email: '',
         password: '',
         confirmPassword: '',
@@ -29,6 +31,24 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onSwitchToLog
 
     const validateForm = (): boolean => {
         const newErrors: Record<string, string> = {};
+
+        // First name validation
+        if (!formData.firstName.trim()) {
+            newErrors.firstName = 'First name is required';
+        } else if (formData.firstName.trim().length < 1 || formData.firstName.trim().length > 50) {
+            newErrors.firstName = 'First name must be between 1 and 50 characters';
+        } else if (!/^[a-zA-Z\s'-]+$/.test(formData.firstName.trim())) {
+            newErrors.firstName = 'First name can only contain letters, spaces, hyphens, and apostrophes';
+        }
+
+        // Last name validation
+        if (!formData.lastName.trim()) {
+            newErrors.lastName = 'Last name is required';
+        } else if (formData.lastName.trim().length < 1 || formData.lastName.trim().length > 50) {
+            newErrors.lastName = 'Last name must be between 1 and 50 characters';
+        } else if (!/^[a-zA-Z\s'-]+$/.test(formData.lastName.trim())) {
+            newErrors.lastName = 'Last name can only contain letters, spaces, hyphens, and apostrophes';
+        }
 
         // Email validation
         if (!formData.email) {
@@ -80,7 +100,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onSwitchToLog
         setIsLoading(true);
 
         try {
-            await register(formData.email, formData.password, formData.role);
+            await register(formData.firstName, formData.lastName, formData.email, formData.password, formData.role);
             onSuccess?.();
         } catch (error: unknown) {
             setGeneralError((error as Error).message || 'Registration failed. Please try again.');
@@ -101,6 +121,8 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onSwitchToLog
         }
     };
 
+    console.log("formData : ", formData)
+
     return (
         <Card className="w-full max-w-md mx-auto">
             <CardHeader className="space-y-1">
@@ -116,6 +138,40 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onSwitchToLog
                             <AlertDescription>{generalError}</AlertDescription>
                         </Alert>
                     )}
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="firstName">First Name</Label>
+                            <Input
+                                id="firstName"
+                                type="text"
+                                placeholder="Enter your first name"
+                                value={formData.firstName}
+                                onChange={(e) => handleInputChange('firstName', e.target.value)}
+                                className={errors.firstName ? 'border-red-500' : ''}
+                                disabled={isLoading}
+                            />
+                            {errors.firstName && (
+                                <p className="text-sm text-red-500">{errors.firstName}</p>
+                            )}
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="lastName">Last Name</Label>
+                            <Input
+                                id="lastName"
+                                type="text"
+                                placeholder="Enter your last name"
+                                value={formData.lastName}
+                                onChange={(e) => handleInputChange('lastName', e.target.value)}
+                                className={errors.lastName ? 'border-red-500' : ''}
+                                disabled={isLoading}
+                            />
+                            {errors.lastName && (
+                                <p className="text-sm text-red-500">{errors.lastName}</p>
+                            )}
+                        </div>
+                    </div>
 
                     <div className="space-y-2">
                         <Label htmlFor="email">Email</Label>

@@ -5,6 +5,7 @@ import { SubscriptionList } from '@/components/subscriptions/SubscriptionList';
 import { APISubscriptionForm } from '@/components/subscriptions/APISubscriptionForm';
 import { SubscriptionDetail } from '@/components/subscriptions/SubscriptionDetail';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { api } from '@/lib/api';
 
 type ViewMode = 'list' | 'add' | 'edit' | 'detail';
@@ -136,46 +137,48 @@ export default function SubscriptionsPage() {
     };
 
     return (
-        <div className="container mx-auto px-4 py-8">
-            {/* Global Messages */}
-            {error && (
-                <Alert variant="destructive" className="mb-6">
-                    <AlertDescription>{error}</AlertDescription>
-                </Alert>
-            )}
+        <ProtectedRoute allowedRoles={['super_admin', 'admin', 'developer']}>
+            <div className="container mx-auto px-4 py-8">
+                {/* Global Messages */}
+                {error && (
+                    <Alert variant="destructive" className="mb-6">
+                        <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                )}
 
-            {success && (
-                <Alert className="mb-6 border-green-200 bg-green-50">
-                    <AlertDescription className="text-green-800">{success}</AlertDescription>
-                </Alert>
-            )}
+                {success && (
+                    <Alert className="mb-6 border-green-200 bg-green-50">
+                        <AlertDescription className="text-green-800">{success}</AlertDescription>
+                    </Alert>
+                )}
 
-            {/* Content based on view mode */}
-            {viewMode === 'list' && (
-                <SubscriptionList
-                    onAddNew={handleAddNew}
-                    onEdit={handleEdit}
-                    onView={handleView}
-                    onDelete={handleDelete}
-                />
-            )}
+                {/* Content based on view mode */}
+                {viewMode === 'list' && (
+                    <SubscriptionList
+                        onAddNew={handleAddNew}
+                        onEdit={handleEdit}
+                        onView={handleView}
+                        onDelete={handleDelete}
+                    />
+                )}
 
-            {(viewMode === 'add' || viewMode === 'edit') && (
-                <APISubscriptionForm
-                    subscription={selectedSubscription || undefined}
-                    onSubmit={handleFormSubmit}
-                    onCancel={handleCancel}
-                    isLoading={isLoading}
-                />
-            )}
+                {(viewMode === 'add' || viewMode === 'edit') && (
+                    <APISubscriptionForm
+                        subscription={selectedSubscription || undefined}
+                        onSubmit={handleFormSubmit}
+                        onCancel={handleCancel}
+                        isLoading={isLoading}
+                    />
+                )}
 
-            {viewMode === 'detail' && selectedSubscription && (
-                <SubscriptionDetail
-                    subscriptionId={selectedSubscription._id}
-                    onBack={handleBack}
-                    onEdit={handleEdit}
-                />
-            )}
-        </div>
+                {viewMode === 'detail' && selectedSubscription && (
+                    <SubscriptionDetail
+                        subscriptionId={selectedSubscription._id}
+                        onBack={handleBack}
+                        onEdit={handleEdit}
+                    />
+                )}
+            </div>
+        </ProtectedRoute>
     );
 }

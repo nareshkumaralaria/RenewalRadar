@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import { User, IUser } from '../models/User';
 import { JWTService } from '../utils/jwt';
 import { logger } from '../utils/logger';
@@ -309,5 +310,109 @@ export class AuthController {
             success: true,
             message: 'Logout successful'
         });
+    }
+
+    /**
+     * Change user password
+     */
+    static async changePassword(req: Request, res: Response): Promise<void> {
+        try {
+            const { currentPassword, newPassword } = req.body;
+            const userId = req.user?._id;
+
+            if (!userId) {
+                res.status(401).json({
+                    success: false,
+                    message: 'Authentication required'
+                });
+                return;
+            }
+
+            // Validate required fields
+            if (!currentPassword || !newPassword) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Current password and new password are required'
+                });
+                return;
+            }
+
+            // Get user
+            const user = await User.findById(userId);
+            if (!user) {
+                res.status(404).json({
+                    success: false,
+                    message: 'User not found'
+                });
+                return;
+            }
+
+            // Verify current password
+            const isCurrentPasswordValid = await user.comparePassword(currentPassword);
+            if (!isCurrentPasswordValid) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Current password is incorrect'
+                });
+                return;
+            }
+
+            // Hash and update password
+            const saltRounds = parseInt(process.env.BCRYPT_ROUNDS || '12');
+            const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
+            user.hashedPassword = hashedPassword;
+            await user.save();
+
+            logger.info(`Password changed for user: ${user.email}`);
+
+            res.status(200).json({
+                success: true,
+                message: 'Password changed successfully'
+            });
+
+        } catch (error) {
+            logger.error('Change password error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
+        }
+    }
+
+    /**
+     * Reset password with token
+     */
+    static async resetPassword(req: Request, res: Response): Promise<void> {
+        try {
+            const { token, newPassword } = req.body;
+
+            // Validate required fields
+            if (!token || !newPassword) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Reset token and new password are required'
+                });
+                return;
+            }
+
+            // For now, this is a placeholder implementation
+            // In a real implementation, you would:
+            // 1. Verify the reset token
+            // 2. Find the user associated with the token
+            // 3. Update their password
+            // 4. Invalidate the reset token
+
+            res.status(501).json({
+                success: false,
+                message: 'Password reset functionality not yet implemented'
+            });
+
+        } catch (error) {
+            logger.error('Reset password error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
+        }
     }
 }

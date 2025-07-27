@@ -17,7 +17,7 @@ interface AuthContextType {
     user: User | null;
     loading: boolean;
     login: (email: string, password: string) => Promise<void>;
-    register: (email: string, password: string, role?: 'admin' | 'developer') => Promise<void>;
+    register: (firstName: string, lastName: string, email: string, password: string, role?: 'admin' | 'developer') => Promise<void>;
     logout: () => void;
     refreshToken: () => Promise<void>;
 }
@@ -92,9 +92,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
     };
 
-    const register = async (email: string, password: string, role?: 'admin' | 'developer') => {
+    const register = async (firstName: string, lastName: string, email: string, password: string, role?: 'admin' | 'developer') => {
         try {
             const response = await api.post('/api/auth/register', {
+                firstName,
+                lastName,
                 email,
                 password,
                 role: role || 'developer'

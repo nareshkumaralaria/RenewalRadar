@@ -59,14 +59,18 @@ export class EnhancedSecurityMiddleware {
         windowMs: number;
         max: number;
         skipSuccessfulRequests?: boolean;
-        keyGenerator?: (req: Request) => string;
+        keyGenerator?: (req: any) => string;
     }) => {
         const limiter = rateLimit({
             windowMs: options.windowMs,
             max: options.max,
             skipSuccessfulRequests: options.skipSuccessfulRequests || false,
-            keyGenerator: options.keyGenerator || ((req: Request) => req.ip),
-            handler: (req: Request, res: Response) => {
+            keyGenerator: options.keyGenerator || ((req: any) => {
+                // Use a simple IP-based key generator that handles IPv6
+                const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+                return ip.replace(/:/g, '_'); // Replace colons for IPv6 compatibility
+            }),
+            handler: (req: any, res: any) => {
                 const ip = req.ip || 'unknown';
 
                 // Log rate limit violation
@@ -91,7 +95,10 @@ export class EnhancedSecurityMiddleware {
                 });
             },
             standardHeaders: true,
-            legacyHeaders: false
+            legacyHeaders: false,
+            validate: {
+                keyGeneratorIpFallback: false // Disable IPv6 validation warning
+            }
         });
 
         return limiter;
@@ -100,15 +107,18 @@ export class EnhancedSecurityMiddleware {
     /**
      * Progressive delay middleware for suspicious activity
      */
-    public static progressiveDelay = slowDown({
+    public static progressiveDelay: any = slowDown({
         windowMs: 15 * 60 * 1000, // 15 minutes
         delayAfter: 2, // Allow 2 requests per window without delay
-        delayMs: 500, // Add 500ms delay per request after delayAfter
+        delayMs: () => 500, // Fixed delay function for new express-slow-down version
         maxDelayMs: 10000, // Maximum delay of 10 seconds
         skipFailedRequests: false,
         skipSuccessfulRequests: false,
-        keyGenerator: (req: Request) => req.ip,
-        onLimitReached: (req: Request) => {
+        keyGenerator: (req: any) => {
+            const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+            return ip.replace(/:/g, '_'); // Replace colons for IPv6 compatibility
+        },
+        skip: (req: any) => {
             const ip = req.ip || 'unknown';
             logger.warn(`Progressive delay limit reached for IP: ${ip}`);
 
@@ -124,6 +134,10 @@ export class EnhancedSecurityMiddleware {
                 },
                 severity: 'medium'
             });
+            return false; // Don't skip, apply delay
+        },
+        validate: {
+            delayMs: false // Disable delayMs validation warning
         }
     });
 

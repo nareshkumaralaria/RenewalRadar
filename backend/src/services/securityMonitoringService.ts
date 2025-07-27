@@ -40,18 +40,28 @@ export class SecurityMonitoringService {
                 details: event.details
             });
 
-            // Store in audit log
-            await AuditLog.create({
-                userId: event.userId || null,
-                action: event.type,
-                resourceType: 'security',
-                resourceId: null,
-                changes: event.details,
-                timestamp: event.timestamp,
-                ipAddress: event.ip,
-                userAgent: event.userAgent,
-                severity: event.severity
-            });
+            // Map security event types to valid audit log actions and resource types
+            const auditMapping = this.mapSecurityEventToAuditLog(event);
+
+            // Only create audit log if we have a valid mapping and userId
+            if (auditMapping && event.userId) {
+                await AuditLog.create({
+                    userId: event.userId,
+                    action: auditMapping.action,
+                    resourceType: auditMapping.resourceType,
+                    resourceId: null,
+                    changes: event.details || {},
+                    timestamp: event.timestamp,
+                    ipAddress: event.ip,
+                    userAgent: event.userAgent || '',
+                    success: auditMapping.success,
+                    errorMessage: auditMapping.errorMessage,
+                    metadata: {
+                        securityEventType: event.type,
+                        severity: event.severity
+                    }
+                });
+            }
 
             // Update threat tracking
             this.updateThreatTracking(event);
@@ -61,6 +71,98 @@ export class SecurityMonitoringService {
 
         } catch (error) {
             logger.error('Failed to log security event:', error);
+        }
+    }
+
+    /**
+     * Map security event types to valid audit log actions and resource types
+     */
+    private mapSecurityEventToAuditLog(event: SecurityEvent): {
+        action: string;
+        resourceType: string;
+        success: boolean;
+        errorMessage?: string;
+    } | null {
+        switch (event.type) {
+            case SecurityEventType.LOGIN_FAILURE:
+                return {
+                    action: 'FAILED_LOGIN',
+                    resourceType: 'Authentication',
+                    success: false,
+                    errorMessage: 'Login attempt failed'
+                };
+
+            case SecurityEventType.LOGIN_SUCCESS:
+                return {
+                    action: 'LOGIN',
+                    resourceType: 'Authentication',
+                    success: true
+                };
+
+            case SecurityEventType.UNAUTHORIZED_ACCESS:
+                return {
+                    action: 'UNAUTHORIZED_ACCESS',
+                    resourceType: 'System',
+                    success: false,
+                    errorMessage: 'Unauthorized access attempt'
+                };
+
+
+
+            case SecurityEventType.ADMIN_ACTION:
+                return {
+                    action: 'SYSTEM_CONFIG_CHANGE',
+                    resourceType: 'System',
+                    success: true
+                };
+
+            case SecurityEventType.DATA_EXPORT:
+                return {
+                    action: 'EXPORT_DATA',
+                    resourceType: 'System',
+                    success: true
+                };
+
+            case SecurityEventType.LOGIN_ATTEMPT:
+                return {
+                    action: 'FAILED_LOGIN',
+                    resourceType: 'Authentication',
+                    success: false,
+                    errorMessage: 'Login attempt'
+                };
+
+            case SecurityEventType.LOGOUT:
+                return {
+                    action: 'LOGOUT',
+                    resourceType: 'Authentication',
+                    success: true
+                };
+
+            case SecurityEventType.PASSWORD_CHANGE:
+                return {
+                    action: 'UPDATE_USER',
+                    resourceType: 'User',
+                    success: true
+                };
+
+            case SecurityEventType.PRIVILEGE_ESCALATION:
+                return {
+                    action: 'PERMISSION_DENIED',
+                    resourceType: 'System',
+                    success: false,
+                    errorMessage: 'Privilege escalation attempt'
+                };
+
+            case SecurityEventType.ACCOUNT_LOCKED:
+            case SecurityEventType.SUSPICIOUS_ACTIVITY:
+            case SecurityEventType.RATE_LIMIT_EXCEEDED:
+            case SecurityEventType.SECURITY_VIOLATION:
+                // These don't have direct mappings to audit log actions
+                // We'll log them only to the application logger, not audit log
+                return null;
+
+            default:
+                return null;
         }
     }
 

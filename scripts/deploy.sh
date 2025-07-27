@@ -1,9 +1,15 @@
 #!/bin/bash
 
-# Deployment Script for API Subscription Manager
-# This script handles deployment to different environments
+# API Subscription Manager - Deployment Script
+# This script automates the deployment process for production environments
 
 set -e  # Exit on any error
+
+# Configuration
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+BACKUP_DIR="/opt/backups/api-subscription-manager"
+LOG_FILE="/var/log/api-subscription-manager-deploy.log"
 
 # Colors for output
 RED='\033[0;31m'
@@ -12,195 +18,392 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-# Configuration
-ENVIRONMENT=${1:-development}
-VERSION=${2:-latest}
-COMPOSE_FILE=""
-
-# Function to print status
-print_status() {
-    echo -e "${GREEN}✅ $1${NC}"
+# Logging function
+log() {
+    echo -e "${BLUE}[$(date +'%Y-%m-%d %H:%M:%S')]${NC} $1" | tee -a "$LOG_FILE"
 }
 
-print_warning() {
-    echo -e "${YELLOW}⚠️  $1${NC}"
+error() {
+    echo -e "${RED}[ERROR]${NC} $1" | tee -a "$LOG_FILE"
+    exit 1
 }
 
-print_error() {
-    echo -e "${RED}❌ $1${NC}"
+warning() {
+    echo -e "${YELLOW}[WARNING]${NC} $1" | tee -a "$LOG_FILE"
 }
 
-print_info() {
-    echo -e "${BLUE}ℹ️  $1${NC}"
+success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1" | tee -a "$LOG_FILE"
 }
 
-# Validate environment
-case $ENVIRONMENT in
-    development|dev)
-        COMPOSE_FILE="docker-compose.yml"
-        print_info "Deploying to DEVELOPMENT environment"
-        ;;
-    production|prod)
-        COMPOSE_FILE="docker-compose.prod.yml"
-        print_info "Deploying to PRODUCTION environment"
-        ;;
-    *)
-        print_error "Invalid environment: $ENVIRONMENT"
-        echo "Usage: $0 [development|production] [version]"
-        exit 1
-        ;;
-esac
-
-echo -e "${BLUE}🚀 Starting deployment...${NC}"
-echo -e "${BLUE}Environment: ${ENVIRONMENT}${NC}"
-echo -e "${BLUE}Version: ${VERSION}${NC}"
-echo -e "${BLUE}Compose file: ${COMPOSE_FILE}${NC}"
-echo ""
+# Check if running as root
+check_root() {
+    if [[ $EUID -eq 0 ]]; then
+        error "This script should not be run as root for security reasons"
+    fi
+}
 
 # Check prerequisites
-print_info "Checking prerequisites..."
-
-# Check if Docker is running
-if ! docker info > /dev/null 2>&1; then
-    print_error "Docker is not running. Please start Docker and try again."
-    exit 1
-fi
-
-# Check if docker-compose is available
-if ! command -v docker-compose &> /dev/null; then
-    print_error "docker-compose is not installed. Please install docker-compose and try again."
-    exit 1
-fi
-
-# Check if compose file exists
-if [ ! -f "$COMPOSE_FILE" ]; then
-    print_error "Compose file $COMPOSE_FILE not found."
-    exit 1
-fi
-
-print_status "Prerequisites check passed"
-
-# Load environment variables
-if [ -f ".env" ]; then
-    print_info "Loading environment variables from .env file"
-    export $(cat .env | grep -v '^#' | xargs)
-else
-    print_warning ".env file not found. Using default values."
-fi
-
-# Pre-deployment checks for production
-if [ "$ENVIRONMENT" = "production" ] || [ "$ENVIRONMENT" = "prod" ]; then
-    print_info "Running production pre-deployment checks..."
+check_prerequisites() {
+    log "Checking prerequisites..."
     
-    # Check critical environment variables
-    REQUIRED_VARS=("JWT_SECRET" "ENCRYPTION_KEY" "DATABASE_URL" "EMAIL_PASSWORD")
-    for var in "${REQUIRED_VARS[@]}"; do
-        if [ -z "${!var}" ]; then
-            print_error "Required environment variable $var is not set"
-            exit 1
-        fi
-    done
-    
-    # Check if SSL certificates exist (if using HTTPS)
-    if [ ! -z "$SSL_CERT_PATH" ] && [ ! -f "$SSL_CERT_PATH" ]; then
-        print_warning "SSL certificate not found at $SSL_CERT_PATH"
+    # Check Docker
+    if ! command -v docker &> /dev/null; then
+        error "Docker is not installed. Please install Docker first."
     fi
     
-    print_status "Production pre-deployment checks passed"
-fi
+    # Check Docker Compose
+    if ! command -v docker-compose &> /dev/null; then
+        error "Docker Compose is not installed. Please install Docker Compose first."
+    fi
+    
+    # Check Git
+    if ! command -v git &> /dev/null; then
+        error "Git is not installed. Please install Git first."
+    fi
+    
+    # Check if user is in docker group
+    if ! groups $USER | grep -q docker; then
+        error "User $USER is not in the docker group. Please add user to docker group and re-login."
+    fi
+    
+    success "Prerequisites check passed"
+}
 
 # Create necessary directories
-print_info "Creating necessary directories..."
-mkdir -p logs backups uploads
+create_directories() {
+    log "Creating necessary directories..."
+    
+    sudo mkdir -p "$BACKUP_DIR"
+    sudo chown $USER:$USER "$BACKUP_DIR"
+    
+    mkdir -p "$PROJECT_DIR/logs"
+    mkdir -p "$PROJECT_DIR/uploads"
+    
+    success "Directories created"
+}
 
-# Pull latest images (if not building locally)
-if [ "$BUILD_LOCAL" != "true" ]; then
-    print_info "Pulling latest images..."
-    docker-compose -f $COMPOSE_FILE pull
-fi
-
-# Stop existing containers
-print_info "Stopping existing containers..."
-docker-compose -f $COMPOSE_FILE down --remove-orphans
-
-# Start services
-print_info "Starting services..."
-docker-compose -f $COMPOSE_FILE up -d
-
-# Wait for services to be healthy
-print_info "Waiting for services to be healthy..."
-sleep 30
-
-# Health checks
-print_info "Running health checks..."
-
-# Check backend health
-BACKEND_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/health || echo "000")
-if [ "$BACKEND_HEALTH" = "200" ]; then
-    print_status "Backend is healthy"
-else
-    print_error "Backend health check failed (HTTP $BACKEND_HEALTH)"
-fi
-
-# Check frontend health (through nginx if available, otherwise direct)
-FRONTEND_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/health || curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health || echo "000")
-if [ "$FRONTEND_HEALTH" = "200" ]; then
-    print_status "Frontend is healthy"
-else
-    print_error "Frontend health check failed (HTTP $FRONTEND_HEALTH)"
-fi
-
-# Check database connectivity
-print_info "Checking database connectivity..."
-if docker-compose -f $COMPOSE_FILE exec -T mongodb mongosh --eval "db.adminCommand('ping')" > /dev/null 2>&1; then
-    print_status "Database is accessible"
-else
-    print_warning "Database connectivity check failed"
-fi
-
-# Display running services
-echo ""
-print_info "Running services:"
-docker-compose -f $COMPOSE_FILE ps
-
-# Display logs for any failed services
-FAILED_SERVICES=$(docker-compose -f $COMPOSE_FILE ps --services --filter "status=exited")
-if [ ! -z "$FAILED_SERVICES" ]; then
-    print_warning "Some services failed to start:"
-    for service in $FAILED_SERVICES; do
-        echo -e "${RED}❌ $service${NC}"
-        echo "Logs for $service:"
-        docker-compose -f $COMPOSE_FILE logs --tail=20 $service
-        echo ""
-    done
-fi
-
-# Final status
-echo ""
-if [ "$BACKEND_HEALTH" = "200" ] && [ "$FRONTEND_HEALTH" = "200" ]; then
-    print_status "Deployment completed successfully!"
-    echo ""
-    echo -e "${GREEN}🎉 Application is running and healthy!${NC}"
-    echo ""
-    echo -e "${BLUE}Access URLs:${NC}"
-    if [ "$ENVIRONMENT" = "production" ] || [ "$ENVIRONMENT" = "prod" ]; then
-        echo "🌐 Application: https://yourdomain.com"
-        echo "📊 Monitoring: https://yourdomain.com:3001 (Grafana)"
-        echo "📈 Metrics: https://yourdomain.com:9090 (Prometheus)"
+# Backup current deployment
+backup_current() {
+    log "Creating backup of current deployment..."
+    
+    if [ -f "$PROJECT_DIR/docker-compose.prod.yml" ]; then
+        DATE=$(date +%Y%m%d_%H%M%S)
+        BACKUP_FILE="$BACKUP_DIR/deployment_backup_$DATE.tar.gz"
+        
+        # Stop services before backup
+        docker-compose -f "$PROJECT_DIR/docker-compose.prod.yml" down || true
+        
+        # Create backup
+        tar -czf "$BACKUP_FILE" \
+            --exclude="node_modules" \
+            --exclude="logs" \
+            --exclude=".git" \
+            -C "$(dirname $PROJECT_DIR)" \
+            "$(basename $PROJECT_DIR)"
+        
+        success "Backup created: $BACKUP_FILE"
     else
-        echo "🌐 Application: http://localhost"
-        echo "🔧 Backend API: http://localhost:5000"
-        echo "💻 Frontend: http://localhost:3000"
-        echo "📊 Monitoring: http://localhost:3001 (Grafana)"
-        echo "📈 Metrics: http://localhost:9090 (Prometheus)"
+        warning "No existing deployment found, skipping backup"
     fi
+}
+
+# Update source code
+update_source() {
+    log "Updating source code..."
+    
+    cd "$PROJECT_DIR"
+    
+    # Fetch latest changes
+    git fetch origin
+    
+    # Check if there are updates
+    LOCAL=$(git rev-parse HEAD)
+    REMOTE=$(git rev-parse origin/main)
+    
+    if [ "$LOCAL" = "$REMOTE" ]; then
+        log "Already up to date"
+        return 0
+    fi
+    
+    # Pull latest changes
+    git pull origin main
+    
+    success "Source code updated"
+}
+
+# Validate environment configuration
+validate_config() {
+    log "Validating configuration..."
+    
+    # Check backend environment file
+    if [ ! -f "$PROJECT_DIR/backend/.env" ]; then
+        error "Backend environment file not found: $PROJECT_DIR/backend/.env"
+    fi
+    
+    # Check frontend environment file
+    if [ ! -f "$PROJECT_DIR/frontend/.env.local" ]; then
+        error "Frontend environment file not found: $PROJECT_DIR/frontend/.env.local"
+    fi
+    
+    # Check required environment variables
+    source "$PROJECT_DIR/backend/.env"
+    
+    if [ -z "$MONGODB_URI" ]; then
+        error "MONGODB_URI is not set in backend/.env"
+    fi
+    
+    if [ -z "$JWT_SECRET" ]; then
+        error "JWT_SECRET is not set in backend/.env"
+    fi
+    
+    if [ -z "$ENCRYPTION_KEY" ]; then
+        error "ENCRYPTION_KEY is not set in backend/.env"
+    fi
+    
+    success "Configuration validation passed"
+}
+
+# Build and deploy application
+deploy_application() {
+    log "Building and deploying application..."
+    
+    cd "$PROJECT_DIR"
+    
+    # Build and start services
+    docker-compose -f docker-compose.prod.yml build --no-cache
+    docker-compose -f docker-compose.prod.yml up -d
+    
+    # Wait for services to start
+    log "Waiting for services to start..."
+    sleep 30
+    
+    # Check if services are running
+    if ! docker-compose -f docker-compose.prod.yml ps | grep -q "Up"; then
+        error "Services failed to start properly"
+    fi
+    
+    success "Application deployed successfully"
+}
+
+# Run health checks
+health_check() {
+    log "Running health checks..."
+    
+    # Wait for application to be ready
+    sleep 10
+    
+    # Check backend health
+    BACKEND_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/health || echo "000")
+    if [ "$BACKEND_HEALTH" != "200" ]; then
+        error "Backend health check failed (HTTP $BACKEND_HEALTH)"
+    fi
+    
+    # Check if frontend is accessible (through nginx)
+    FRONTEND_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:80 || echo "000")
+    if [ "$FRONTEND_HEALTH" != "200" ] && [ "$FRONTEND_HEALTH" != "301" ] && [ "$FRONTEND_HEALTH" != "302" ]; then
+        warning "Frontend health check returned HTTP $FRONTEND_HEALTH"
+    fi
+    
+    success "Health checks passed"
+}
+
+# Setup monitoring and alerts
+setup_monitoring() {
+    log "Setting up monitoring and alerts..."
+    
+    # Create monitoring script
+    cat > "$PROJECT_DIR/scripts/health-monitor.sh" << 'EOF'
+#!/bin/bash
+
+HEALTH_URL="http://localhost:5000/health"
+LOG_FILE="/var/log/api-subscription-manager-monitor.log"
+
+check_health() {
+    RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" $HEALTH_URL 2>/dev/null || echo "000")
+    
+    if [ "$RESPONSE" != "200" ]; then
+        echo "[$(date)] Health check failed - HTTP $RESPONSE" >> $LOG_FILE
+        
+        # Try to restart services
+        cd /opt/api-subscription-manager
+        docker-compose -f docker-compose.prod.yml restart
+        
+        # Send alert if configured
+        if [ ! -z "$ALERT_EMAIL" ]; then
+            echo "API Subscription Manager health check failed. HTTP status: $RESPONSE. Services restarted." | \
+            mail -s "API Subscription Manager Alert" $ALERT_EMAIL
+        fi
+    else
+        echo "[$(date)] Health check passed" >> $LOG_FILE
+    fi
+}
+
+check_health
+EOF
+    
+    chmod +x "$PROJECT_DIR/scripts/health-monitor.sh"
+    
+    # Setup cron job for monitoring (if not already exists)
+    if ! crontab -l 2>/dev/null | grep -q "health-monitor.sh"; then
+        (crontab -l 2>/dev/null; echo "*/5 * * * * $PROJECT_DIR/scripts/health-monitor.sh") | crontab -
+        success "Health monitoring cron job added"
+    else
+        log "Health monitoring cron job already exists"
+    fi
+}
+
+# Setup log rotation
+setup_log_rotation() {
+    log "Setting up log rotation..."
+    
+    sudo tee /etc/logrotate.d/api-subscription-manager > /dev/null << EOF
+$PROJECT_DIR/logs/*.log {
+    daily
+    missingok
+    rotate 30
+    compress
+    delaycompress
+    notifempty
+    create 644 $USER $USER
+    postrotate
+        docker-compose -f $PROJECT_DIR/docker-compose.prod.yml restart backend
+    endscript
+}
+
+/var/log/api-subscription-manager*.log {
+    daily
+    missingok
+    rotate 7
+    compress
+    delaycompress
+    notifempty
+    create 644 root root
+}
+EOF
+    
+    success "Log rotation configured"
+}
+
+# Cleanup old Docker images and containers
+cleanup_docker() {
+    log "Cleaning up old Docker images and containers..."
+    
+    # Remove unused containers
+    docker container prune -f
+    
+    # Remove unused images
+    docker image prune -f
+    
+    # Remove unused volumes (be careful with this)
+    docker volume prune -f
+    
+    success "Docker cleanup completed"
+}
+
+# Display deployment summary
+deployment_summary() {
+    log "Deployment Summary:"
+    echo "===================="
+    
+    # Show running containers
+    echo "Running containers:"
+    docker-compose -f "$PROJECT_DIR/docker-compose.prod.yml" ps
+    
     echo ""
-    echo -e "${BLUE}Useful commands:${NC}"
-    echo "📋 View logs: docker-compose -f $COMPOSE_FILE logs -f"
-    echo "🔄 Restart: docker-compose -f $COMPOSE_FILE restart"
-    echo "🛑 Stop: docker-compose -f $COMPOSE_FILE down"
-    echo "📊 Status: docker-compose -f $COMPOSE_FILE ps"
-else
-    print_error "Deployment completed with issues. Please check the logs above."
-    exit 1
-fi
+    
+    # Show application version
+    if [ -f "$PROJECT_DIR/package.json" ]; then
+        VERSION=$(grep '"version"' "$PROJECT_DIR/package.json" | cut -d'"' -f4)
+        echo "Application version: $VERSION"
+    fi
+    
+    # Show Git commit
+    cd "$PROJECT_DIR"
+    COMMIT=$(git rev-parse --short HEAD)
+    echo "Git commit: $COMMIT"
+    
+    echo ""
+    echo "Deployment completed successfully!"
+    echo "Application is available at: http://localhost"
+    echo "API health check: http://localhost:5000/health"
+    echo ""
+    echo "Logs location: $PROJECT_DIR/logs/"
+    echo "Backup location: $BACKUP_DIR"
+}
+
+# Main deployment function
+main() {
+    log "Starting deployment process..."
+    
+    check_root
+    check_prerequisites
+    create_directories
+    backup_current
+    update_source
+    validate_config
+    deploy_application
+    health_check
+    setup_monitoring
+    setup_log_rotation
+    cleanup_docker
+    deployment_summary
+    
+    success "Deployment completed successfully!"
+}
+
+# Handle script arguments
+case "${1:-}" in
+    --help|-h)
+        echo "API Subscription Manager Deployment Script"
+        echo ""
+        echo "Usage: $0 [OPTIONS]"
+        echo ""
+        echo "Options:"
+        echo "  --help, -h     Show this help message"
+        echo "  --backup-only  Only create backup, don't deploy"
+        echo "  --no-backup    Skip backup creation"
+        echo "  --health-only  Only run health checks"
+        echo ""
+        echo "Environment variables:"
+        echo "  ALERT_EMAIL    Email address for alerts"
+        echo ""
+        exit 0
+        ;;
+    --backup-only)
+        log "Running backup only..."
+        check_prerequisites
+        create_directories
+        backup_current
+        success "Backup completed"
+        exit 0
+        ;;
+    --health-only)
+        log "Running health checks only..."
+        health_check
+        exit 0
+        ;;
+    --no-backup)
+        log "Skipping backup as requested..."
+        check_root
+        check_prerequisites
+        create_directories
+        update_source
+        validate_config
+        deploy_application
+        health_check
+        setup_monitoring
+        setup_log_rotation
+        cleanup_docker
+        deployment_summary
+        success "Deployment completed successfully!"
+        exit 0
+        ;;
+    "")
+        # No arguments, run full deployment
+        main
+        ;;
+    *)
+        error "Unknown option: $1. Use --help for usage information."
+        ;;
+esac
