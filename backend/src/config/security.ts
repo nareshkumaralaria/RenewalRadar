@@ -213,16 +213,15 @@ export const SecurityValidators = {
      * Check if user agent is suspicious
      */
     isSuspiciousUserAgent: (userAgent: string): boolean => {
+        // Only flag clearly malicious or automated patterns
+        // Allow legitimate tools like PowerShell, Postman, etc.
         const suspiciousPatterns = [
-            /bot/i,
-            /crawler/i,
-            /spider/i,
-            /scraper/i,
-            /curl/i,
-            /wget/i,
-            /python/i,
-            /java/i,
-            /go-http-client/i
+            /malicious/i,
+            /attack/i,
+            /exploit/i,
+            /hack/i,
+            /scanner/i,
+            /vulnerability/i
         ];
 
         return suspiciousPatterns.some(pattern => pattern.test(userAgent));

@@ -58,7 +58,7 @@ const sanitizeObject = (obj: any): any => {
     if (typeof obj === 'object') {
         const sanitized: any = {};
         for (const key in obj) {
-            if (obj.hasOwnProperty(key)) {
+            if (Object.prototype.hasOwnProperty.call(obj, key)) {
                 sanitized[key] = sanitizeObject(obj[key]);
             }
         }
@@ -152,7 +152,7 @@ const sanitizeMongoData = (obj: any): any => {
     if (typeof obj === 'object') {
         const sanitized: any = {};
         for (const key in obj) {
-            if (obj.hasOwnProperty(key)) {
+            if (Object.prototype.hasOwnProperty.call(obj, key)) {
                 // Sanitize keys that start with $ or contain dots
                 const sanitizedKey = key.replace(/^\$/, '_').replace(/\./g, '_');
                 sanitized[sanitizedKey] = sanitizeMongoData(obj[key]);
