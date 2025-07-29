@@ -53,7 +53,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 return;
             }
 
-            const response = await api.get('/api/auth/verify');
+            const response = await api.get('/auth/verify');
             if (response.data.success) {
                 setUser(response.data.data.user);
             } else {
@@ -71,7 +71,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const login = async (email: string, password: string) => {
         try {
-            const response = await api.post('/api/auth/login', {
+            const response = await api.post('/auth/login', {
                 email,
                 password
             });
@@ -94,7 +94,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const register = async (firstName: string, lastName: string, email: string, password: string, role?: 'admin' | 'developer') => {
         try {
-            const response = await api.post('/api/auth/register', {
+            const response = await api.post('/auth/register', {
                 firstName,
                 lastName,
                 email,
@@ -120,7 +120,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const logout = async () => {
         try {
-            await api.post('/api/auth/logout');
+            await api.post('/auth/logout');
         } catch (error) {
             console.error('Logout error:', error);
         } finally {
@@ -137,7 +137,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 throw new Error('No refresh token available');
             }
 
-            const response = await api.post('/api/auth/refresh', {
+            const response = await api.post('/auth/refresh', {
                 refreshToken
             });
 

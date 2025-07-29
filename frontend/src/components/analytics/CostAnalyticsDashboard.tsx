@@ -145,7 +145,7 @@ export function CostAnalyticsDashboard({ userRole }: CostAnalyticsDashboardProps
             if (minCost) params.append('minCost', minCost);
             if (maxCost) params.append('maxCost', maxCost);
 
-            const response = await api.get(`/cost-analytics/analytics?${params}`);
+            const response = await api.get(`/api/cost-analytics/analytics?${params}`);
             if (response.data.success) {
                 setAnalytics(response.data.data.analytics);
             }
